@@ -29,6 +29,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: B_Prota_Piel
     second: {fileID: 2100000, guid: eb0aa1db21ae5af49b5aa1d3c87a9bd7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: tripo_mat_904f86a8.002
+    second: {fileID: 2100000, guid: bfacf79c4e9228f4e98b74d493097556, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: tripo_rgb_b0049526-07cd-4c65-b52e-4166f66f278c
+    second: {fileID: 2800000, guid: 3219e2edf8f7f774e829b14b64e669e0, type: 3}
   materials:
     materialImportMode: 2
     materialName: 1
@@ -48,7 +58,7 @@ ModelImporter:
     animationDoRetargetingWarnings: 0
     importAnimatedCustomProperties: 0
     importConstraints: 0
-    animationCompression: 1
+    animationCompression: 0
     animationRotationError: 0.5
     animationPositionError: 0.5
     animationScaleError: 0.5
@@ -271,7 +281,7 @@ ModelImporter:
   autoGenerateAvatarMappingIfUnspecified: 1
   animationType: 2
   humanoidOversampling: 1
-  avatarSetup: 0
+  avatarSetup: 1
   addHumanoidExtraRootOnlyWhenUsingAvatar: 1
   importBlendShapeDeformPercent: 1
   remapMaterialsIfMaterialImportModeIsNone: 0

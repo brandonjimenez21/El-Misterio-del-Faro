@@ -77,6 +77,7 @@ public static class ImportarJugador
         mi.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
         foreach (var m in materiales) mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), m.name), m);
         mi.animationType = ModelImporterAnimationType.Generic;
+        mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
         mi.importAnimation = true;
         mi.importCameras = false; mi.importLights = false;
         mi.bakeAxisConversion = false;
@@ -213,6 +214,10 @@ public static class ImportarJugador
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(FBX);
         if (prefab == null) return;
+        Avatar avatar = null;
+        foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(FBX))
+            if (asset is Avatar importedAvatar) { avatar = importedAvatar; break; }
+        if (avatar == null) { Debug.LogWarning("[Faro] No se encontro Avatar en " + FBX); return; }
         var cam = Camera.main;
         if (cam == null) { Debug.LogWarning("[Faro] No hay Main Camera"); return; }
         for (int i = cam.transform.childCount - 1; i >= 0; i--)          // los brazos cuelgan de la camara: no caen con el Jugador viejo
@@ -249,7 +254,7 @@ public static class ImportarJugador
         // brazos: el origen del modelo esta a la altura del pecho (hombros 0.52 sobre el origen) y la camara a ~0.72 sobre el
         var brazos = (GameObject)PrefabUtility.InstantiatePrefab(prefab, cam.transform);
         brazos.name = "Brazos";
-        // el modelo (Blender: exportar_protagonista.py) ya trae el brazo izquierdo relajado y el derecho doblado con la linterna: solo hay que
+        // el modelo (Blender: exportar_protagonista.py) ya trae el brazo derecho relajado y el izquierdo doblado con la linterna: solo hay que
         // ponerlo bajo la camara para que las manos queden en el tercio inferior de la pantalla,
         // una a cada lado, y los hombros fuera de cuadro. Valores hallados midiendo las munecas en pantalla.
         brazos.transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
@@ -257,6 +262,7 @@ public static class ImportarJugador
         brazos.transform.localPosition = new Vector3(0f, -0.78f, 0.45f);
         var an = brazos.GetComponent<Animator>();
         if (an == null) an = brazos.AddComponent<Animator>();
+        an.avatar = avatar;
         an.runtimeAnimatorController = ctrl;
         an.applyRootMotion = false;
         an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
