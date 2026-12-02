@@ -12,7 +12,7 @@ public interface IInteractuable
 /// Jugador en primera persona (proyecto con el Input System nuevo): mirar con raton o mando, andar y correr, cabeceo al caminar,
 /// brazos del protagonista con la linterna (animaciones de Alejandro: Idle / Marcha / Agarrar / Sostener objeto), pasos segun el suelo
 /// y limite del agua (no se mete mas alla de "profundidadMax" bajo el nivel del mar).
-///   WASD / stick izq. = mover   Raton / stick der. = mirar   Shift = correr   E = agarrar/usar   F = linterna   Esc = soltar el raton
+///   WASD / stick izq. = mover   Raton / stick der. = mirar   Shift = correr   E = interactuar   F = linterna   Esc = soltar el raton
 /// Jerarquia que arma Faro > Importar > Jugador y colisiones:  Jugador (CharacterController) > Cabeza > Main Camera > Brazos (modelo con Animator).
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
@@ -85,6 +85,8 @@ public class JugadorControl : MonoBehaviour
     static readonly int idEmision = Shader.PropertyToID("_EmissionColor");
     MaterialPropertyBlock bloque;
     AudioClip pasosActual;
+    IInteractuable interactuableMirado;
+    GUIStyle estiloPrompt;
 
     void Awake()
     {
@@ -200,13 +202,14 @@ public class JugadorControl : MonoBehaviour
         }
         if (brazos != null)
         {
-            float n = Mathf.Clamp01(velHoriz / velCaminar);
             brazos.SetFloat(idVelocidad, velHoriz, 0.1f, dt);
-            float objetivo = Mathf.Lerp(1.0f, 2.2f, velHoriz / velCorrer);
+            float intensidadCarrera = Mathf.InverseLerp(velCaminar, velCorrer, velHoriz);
+            float objetivo = Mathf.Lerp(1.0f, 2.7f, intensidadCarrera);
             velAnim = Mathf.MoveTowards(velAnim, objetivo, 4f * dt);
             brazos.SetFloat(idVelAnim, velAnim);
         }
         ActualizarPasos();
+        interactuableMirado = BuscarInteractuableMirado();
 
         // ---- acciones
         if (kb != null && !cursorLibre)
@@ -229,12 +232,16 @@ public class JugadorControl : MonoBehaviour
     {
         if (brazos != null) brazos.SetTrigger(idAgarrar);
         alAgarrar?.Invoke();
+        var obj = BuscarInteractuableMirado();
+        if (obj != null) obj.Interactuar(this);
+    }
+
+    IInteractuable BuscarInteractuableMirado()
+    {
         var cam = cabeza != null ? cabeza : transform;
         if (Physics.Raycast(cam.position, cam.forward, out var h, alcance, ~0, QueryTriggerInteraction.Collide))
-        {
-            var obj = h.collider.GetComponentInParent<IInteractuable>();
-            if (obj != null) obj.Interactuar(this);
-        }
+            return h.collider.GetComponentInParent<IInteractuable>();
+        return null;
     }
 
     /// <summary>0 = manos libres con la linterna, 1 = sostiene un objeto en vertical, 2 = en horizontal (animaciones Hold_RightH_*)</summary>
@@ -294,6 +301,27 @@ public class JugadorControl : MonoBehaviour
 
     void OnGUI()
     {
+        if (interactuableMirado != null && !cursorLibre)
+        {
+            if (estiloPrompt == null)
+            {
+                estiloPrompt = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = Mathf.Clamp(Screen.height / 55, 14, 20)
+                };
+                estiloPrompt.normal.textColor = Color.white;
+            }
+
+            var rect = new Rect(Screen.width * 0.5f - 125f, Screen.height * 0.5f + 24f, 250f, 28f);
+            var colorAnterior = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.9f);
+            GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), "Pulsa E para interactuar", estiloPrompt);
+            GUI.color = new Color(0.88f, 0.86f, 0.8f, 1f);
+            GUI.Label(rect, "Pulsa E para interactuar", estiloPrompt);
+            GUI.color = colorAnterior;
+        }
+
         if (!mostrarBarra || barraAlfa <= 0.01f) return;
         float w = Mathf.Min(320f, Screen.width * 0.3f), h = 8f;
         var r = new Rect((Screen.width - w) / 2f, Screen.height - 70f, w, h);

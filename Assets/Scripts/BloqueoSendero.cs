@@ -18,9 +18,46 @@ public class BloqueoSendero : MonoBehaviour
     [ContextMenu("Abrir ahora")]
     public void Abrir()
     {
+        AbrirConSonido(null);
+    }
+
+    public void AbrirConSonido(AudioClip sonido)
+    {
         if (Abierto) return;
         Abierto = true;
+        if (sonido != null) StartCoroutine(SonarApertura(sonido));
         StartCoroutine(Hundir());
+    }
+
+    IEnumerator SonarApertura(AudioClip clip)
+    {
+        var sonido = new GameObject("SFX_Apertura_Puzle2");
+        var renderizador = GetComponent<Renderer>();
+        if (renderizador != null) sonido.transform.position = renderizador.bounds.center;
+        sonido.transform.SetParent(transform, true);
+
+        var fuente = sonido.AddComponent<AudioSource>();
+        fuente.clip = clip;
+        fuente.playOnAwake = false;
+        fuente.spatialBlend = 1f;
+        fuente.minDistance = 3f;
+        fuente.maxDistance = 35f;
+        fuente.rolloffMode = AudioRolloffMode.Linear;
+        fuente.volume = 0.85f;
+        fuente.dopplerLevel = 0f;
+        fuente.Play();
+
+        float duracion = Mathf.Min(2.4f, clip.length);
+        float espera = Mathf.Max(0f, duracion - 0.35f);
+        yield return new WaitForSeconds(espera);
+        for (float t = 0f; t < 0.35f; t += Time.deltaTime)
+        {
+            fuente.volume = 0.85f * (1f - t / 0.35f);
+            yield return null;
+        }
+
+        fuente.Stop();
+        Destroy(sonido);
     }
 
     IEnumerator Hundir()
