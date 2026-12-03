@@ -12,6 +12,7 @@ public sealed class PuertaInteractuable : MonoBehaviour, IInteractuable, IIntera
     Coroutine animacion;
 
     public string TextoInteraccion => abierta ? "Pulsa E para cerrar" : "Pulsa E para abrir";
+    public bool EstaAnimando => animacion != null;
 
     public void Configurar(Vector3 eje, Bounds limites)
     {
@@ -30,8 +31,23 @@ public sealed class PuertaInteractuable : MonoBehaviour, IInteractuable, IIntera
     public void Interactuar(JugadorControl jugador)
     {
         if (animacion != null) return;
+        if (abierta) Cerrar();
+        else Abrir();
+    }
 
-        abierta = !abierta;
+    public void Abrir()
+    {
+        if (abierta && animacion == null) return;
+        if (animacion != null) StopCoroutine(animacion);
+        abierta = true;
+        animacion = StartCoroutine(Animar());
+    }
+
+    public void Cerrar()
+    {
+        if (!abierta && animacion == null) return;
+        if (animacion != null) StopCoroutine(animacion);
+        abierta = false;
         animacion = StartCoroutine(Animar());
     }
 

@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -40,14 +41,25 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
     Quaternion rotacionMundialOriginal;
     int indiceHermanoOriginal;
     Light luzInspeccion;
+    AudioClip sonidoRueda;
+    AudioClip sonidoDesbloqueo;
+    AudioClip sonidoAbrirPuerta;
+    AudioClip sonidoCerrarPuerta;
     bool configurado;
     bool vistaAbierta;
+    bool transicionActiva;
+    float alfaFundido;
+    Vector3 posicionMundialOriginal;
     public bool Resuelto { get; private set; }
     string mensajeEstado;
 
     public string TextoInteraccion => Resuelto ? "Candado abierto" : "Pulsa E para examinar el candado";
 
-    public static void ConfigurarEnEscena()
+    public static void ConfigurarEnEscena(
+        AudioClip audioRueda,
+        AudioClip audioDesbloqueo,
+        AudioClip audioPuertaAbriendo,
+        AudioClip audioPuertaCerrando)
     {
         GameObject raiz = GameObject.Find(RaizPuzzle);
         if (raiz == null)
@@ -66,6 +78,18 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
         PuzzleCandadoCombinacion puzzle = cuerpo.GetComponent<PuzzleCandadoCombinacion>();
         if (puzzle == null) puzzle = cuerpo.gameObject.AddComponent<PuzzleCandadoCombinacion>();
         puzzle.ConfigurarRuedas();
+        puzzle.ConfigurarSonidos(audioRueda, audioDesbloqueo, audioPuertaAbriendo, audioPuertaCerrando);
+    }
+
+    void ConfigurarSonidos(AudioClip audioRueda, AudioClip audioDesbloqueo, AudioClip audioPuertaAbriendo, AudioClip audioPuertaCerrando)
+    {
+        sonidoRueda = audioRueda;
+        sonidoDesbloqueo = audioDesbloqueo;
+        sonidoAbrirPuerta = audioPuertaAbriendo;
+        sonidoCerrarPuerta = audioPuertaCerrando;
+
+        if (sonidoRueda == null || sonidoDesbloqueo == null || sonidoAbrirPuerta == null || sonidoCerrarPuerta == null)
+            Debug.LogWarning("[Puzzle 1] Falta asignar uno o mas sonidos del candado o de la puerta.", this);
     }
 
     void Awake()
@@ -177,6 +201,7 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
         escalaOriginal = transform.localScale;
         indiceHermanoOriginal = transform.GetSiblingIndex();
         rotacionMundialOriginal = transform.rotation;
+        posicionMundialOriginal = transform.position;
 
         transform.SetParent(camara, false);
         transform.position = camara.position + camara.forward * DistanciaVista;
@@ -235,6 +260,8 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
         if (ruedas[indice] != null)
             ruedas[indice].localRotation = rotacionesIniciales[indice] *
                 Quaternion.AngleAxis(digitos[indice] * GradosPorDigito, Vector3.right);
+        if (sonidoRueda != null && camara != null)
+            AudioSource.PlayClipAtPoint(sonidoRueda, camara.position, 0.45f);
         mensajeEstado = string.Empty;
     }
 
@@ -251,33 +278,131 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
         Resuelto = true;
         mensajeEstado = "CANDADO DESBLOQUEADO";
         Debug.Log("[Puzzle 1] Combinacion correcta: candado desbloqueado.", this);
+        StartCoroutine(TransicionEntrada());
+    }
+
+    IEnumerator TransicionEntrada()
+    {
+        JugadorControl jugadorEntrada = jugador;
+        Transform camaraEntrada = camara;
+        GameObject objetoPuerta = GameObject.Find("Puerta_Principal_Pivote");
+        PuertaInteractuable puerta = objetoPuerta != null
+            ? objetoPuerta.GetComponent<PuertaInteractuable>()
+            : null;
+
+        if (jugadorEntrada == null || camaraEntrada == null || puerta == null)
+        {
+            Debug.LogError("[Puzzle 1] No se pudo iniciar la entrada: falta el jugador, la camara o la puerta principal.", this);
+            Resuelto = false;
+            mensajeEstado = "No se pudo iniciar la transición.";
+            yield break;
+        }
+
+        Vector3 direccionEntrada = Vector3.ProjectOnPlane(camaraEntrada.forward, Vector3.up).normalized;
+        Vector3 haciaCandado = Vector3.ProjectOnPlane(posicionMundialOriginal - jugadorEntrada.transform.position, Vector3.up);
+        float distanciaCandado = Vector3.Dot(haciaCandado, direccionEntrada);
+        if (direccionEntrada.sqrMagnitude < 0.001f || distanciaCandado <= 0.1f)
+        {
+            Debug.LogError("[Puzzle 1] No se pudo determinar la direccion para entrar por la puerta.", this);
+            Resuelto = false;
+            mensajeEstado = "No se pudo determinar la entrada.";
+            yield break;
+        }
+
+        Vector3 destinoInterior = jugadorEntrada.transform.position + direccionEntrada * (distanciaCandado + 1.35f);
+        transicionActiva = true;
+        alfaFundido = 0f;
+        yield return EsperarTiempoReal(0.35f);
+        yield return Fundir(0f, 1f, 0.45f);
+
+        CerrarVista();
+        Reproducir(sonidoDesbloqueo, posicionMundialOriginal, 1f);
+        yield return EsperarTiempoReal(sonidoDesbloqueo != null ? sonidoDesbloqueo.length : 0f);
+
+        puerta.Abrir();
+        Reproducir(sonidoAbrirPuerta, puerta.transform.position, 1f);
+        yield return EsperarPuertaYAudio(puerta, sonidoAbrirPuerta);
+
+        jugadorEntrada.Teletransportar(destinoInterior, direccionEntrada);
+        puerta.Cerrar();
+        Reproducir(sonidoCerrarPuerta, puerta.transform.position, 1f);
+        yield return EsperarPuertaYAudio(puerta, sonidoCerrarPuerta);
+
+        yield return Fundir(1f, 0f, 0.55f);
+        transicionActiva = false;
+        jugadorEntrada.CerrarInterfazModal();
+    }
+
+    IEnumerator Fundir(float desde, float hasta, float duracion)
+    {
+        float transcurrido = 0f;
+        while (transcurrido < duracion)
+        {
+            transcurrido += Time.unscaledDeltaTime;
+            alfaFundido = Mathf.Lerp(desde, hasta, Mathf.Clamp01(transcurrido / duracion));
+            yield return null;
+        }
+        alfaFundido = hasta;
+    }
+
+    static IEnumerator EsperarTiempoReal(float duracion)
+    {
+        float transcurrido = 0f;
+        while (transcurrido < duracion)
+        {
+            transcurrido += Time.unscaledDeltaTime;
+            yield return null;
+        }
+    }
+
+    static IEnumerator EsperarPuertaYAudio(PuertaInteractuable puerta, AudioClip clip)
+    {
+        float transcurrido = 0f;
+        while ((puerta != null && puerta.EstaAnimando) || transcurrido < (clip != null ? clip.length : 0f))
+        {
+            transcurrido += Time.unscaledDeltaTime;
+            yield return null;
+        }
+    }
+
+    static void Reproducir(AudioClip clip, Vector3 posicion, float volumen)
+    {
+        if (clip != null) AudioSource.PlayClipAtPoint(clip, posicion, volumen);
     }
 
     void OnGUI()
     {
-        if (!vistaAbierta) return;
-
-        PrepararEstilos();
         Color colorAnterior = GUI.color;
-        GUI.color = new Color(0.015f, 0.012f, 0.01f, 0.7f);
-        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-
-        GUI.Label(new Rect(0f, Screen.height * 0.055f, Screen.width, 48f),
-            "CANDADO ANTIGUO", estiloTitulo);
-        GUI.Label(new Rect(Screen.width * 0.12f, Screen.height * 0.12f, Screen.width * 0.76f, 38f),
-            "A/D o ←/→ elige un disco  |  W/S o ↑/↓ cambia el número", estiloInstrucciones);
-
-        if (!Resuelto) DibujarControles();
-
-        if (!string.IsNullOrEmpty(mensajeEstado))
+        if (vistaAbierta)
         {
-            float estadoY = Resuelto ? Screen.height * 0.82f : Screen.height * 0.9f;
-            GUI.Label(new Rect(0f, estadoY, Screen.width, 38f), mensajeEstado, estiloEstado);
+            PrepararEstilos();
+            GUI.color = new Color(0.015f, 0.012f, 0.01f, 0.7f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            GUI.Label(new Rect(0f, Screen.height * 0.055f, Screen.width, 48f),
+                "CANDADO ANTIGUO", estiloTitulo);
+            GUI.Label(new Rect(Screen.width * 0.12f, Screen.height * 0.12f, Screen.width * 0.76f, 38f),
+                "A/D o ←/→ elige un disco  |  W/S o ↑/↓ cambia el número", estiloInstrucciones);
+
+            if (!Resuelto) DibujarControles();
+
+            if (!string.IsNullOrEmpty(mensajeEstado))
+            {
+                float estadoY = Resuelto ? Screen.height * 0.82f : Screen.height * 0.9f;
+                GUI.Label(new Rect(0f, estadoY, Screen.width, 38f), mensajeEstado, estiloEstado);
+            }
+
+            GUI.Label(new Rect(0f, Screen.height * 0.95f, Screen.width, 28f),
+                "Pulsa E o ESC para volver", estiloCerrar);
         }
 
-        GUI.Label(new Rect(0f, Screen.height * 0.95f, Screen.width, 28f),
-            "Pulsa E o ESC para volver", estiloCerrar);
+        if (transicionActiva)
+        {
+            GUI.color = new Color(0f, 0f, 0f, alfaFundido);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+        }
+
         GUI.color = colorAnterior;
     }
 

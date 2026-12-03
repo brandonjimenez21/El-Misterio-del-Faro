@@ -66,6 +66,12 @@ public class JugadorControl : MonoBehaviour
     public AudioClip pasosMadera, pasosGrava, pasosEscalera;
     [Range(0f, 1f)] public float volumenPasos = 0.5f;
 
+    [Header("Puzzle 1 y transicion")]
+    public AudioClip sonidoRuedaCandado;
+    public AudioClip sonidoDesbloqueoCandado;
+    public AudioClip sonidoPuertaAbriendo;
+    public AudioClip sonidoPuertaCerrando;
+
     [Header("Interaccion")]
     public float alcance = 2.6f;
     public UnityEvent alAgarrar;
@@ -124,7 +130,11 @@ public class JugadorControl : MonoBehaviour
         AplicarLinterna();
         PuertasFaro.ConfigurarPuertas();
         BitacoraInteractuable.ConfigurarEnEscena();
-        PuzzleCandadoCombinacion.ConfigurarEnEscena();
+        PuzzleCandadoCombinacion.ConfigurarEnEscena(
+            sonidoRuedaCandado,
+            sonidoDesbloqueoCandado,
+            sonidoPuertaAbriendo,
+            sonidoPuertaCerrando);
     }
 
     void BloquearCursor(bool si)
@@ -251,10 +261,34 @@ public class JugadorControl : MonoBehaviour
         BloquearCursor(false);
     }
 
-    void CerrarInterfazModal()
+    public void CerrarInterfazModal()
     {
         interfazModal = false;
         BloquearCursor(true);
+    }
+
+    public void Teletransportar(Vector3 destino, Vector3 direccionMirada)
+    {
+        cc.enabled = false;
+        transform.position = destino;
+
+        Vector3 horizontal = Vector3.ProjectOnPlane(direccionMirada, Vector3.up);
+        if (horizontal.sqrMagnitude > 0.001f)
+        {
+            yaw = Quaternion.LookRotation(horizontal, Vector3.up).eulerAngles.y;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+        pitch = 0f;
+        if (cabeza != null) cabeza.localRotation = Quaternion.identity;
+
+        cc.enabled = true;
+        velXZ = Vector3.zero;
+        velY = -2f;
+        Velocidad = Vector3.zero;
+        Corriendo = false;
+        velHoriz = 0f;
+        ultimoSeguro = transform.position;
+        segundosSeguro = 0f;
     }
 
     /// <summary>hay suelo bajo el destino y no esta demasiado hundido bajo el mar</summary>

@@ -28639,6 +28639,10 @@ MonoBehaviour:
   pasosMadera: {fileID: 8300000, guid: 80db5957fdb514f48badd59cb9c091f1, type: 3}
   pasosGrava: {fileID: 8300000, guid: 0abc3d31ce903a14eb3ccd0b205869ca, type: 3}
   pasosEscalera: {fileID: 8300000, guid: 31807cb38534e034e8ef12a33d50aacd, type: 3}
+  sonidoRuedaCandado: {fileID: 8300000, guid: fa11d0c113ae327429469a13ad01ab0b, type: 3}
+  sonidoDesbloqueoCandado: {fileID: 8300000, guid: 9595453e1c0aff8459c7fb0a58e4c4a9, type: 3}
+  sonidoPuertaAbriendo: {fileID: 8300000, guid: 1455ed0f98abd2b448d93bc39955b315, type: 3}
+  sonidoPuertaCerrando: {fileID: 8300000, guid: 1d3389235ed895047a33baffc7977a2e, type: 3}
   volumenPasos: 0.5
   alcance: 2.6
   alAgarrar:
