@@ -8,6 +8,11 @@ public interface IInteractuable
     void Interactuar(JugadorControl jugador);
 }
 
+public interface IInteractuableConTexto
+{
+    string TextoInteraccion { get; }
+}
+
 /// <summary>
 /// Jugador en primera persona (proyecto con el Input System nuevo): mirar con raton o mando, andar y correr, cabeceo al caminar,
 /// brazos del protagonista con la linterna (animaciones de Alejandro: Idle / Marcha / Agarrar / Sostener objeto), pasos segun el suelo
@@ -18,6 +23,10 @@ public interface IInteractuable
 [RequireComponent(typeof(CharacterController))]
 public class JugadorControl : MonoBehaviour
 {
+    const float MargenOclusionInteraccion = 0.3f;
+
+    readonly RaycastHit[] impactosInteraccion = new RaycastHit[64];
+
     [Header("Referencias")]
     public Transform cabeza;
     public Animator brazos;
@@ -111,6 +120,7 @@ public class JugadorControl : MonoBehaviour
         Nivel = oceano != null ? oceano.position.y : -0.3f;
         BloquearCursor(true);
         AplicarLinterna();
+        PuertasFaro.ConfigurarPuertas();
     }
 
     void BloquearCursor(bool si)
@@ -239,9 +249,41 @@ public class JugadorControl : MonoBehaviour
     IInteractuable BuscarInteractuableMirado()
     {
         var cam = cabeza != null ? cabeza : transform;
-        if (Physics.Raycast(cam.position, cam.forward, out var h, alcance, ~0, QueryTriggerInteraction.Collide))
-            return h.collider.GetComponentInParent<IInteractuable>();
-        return null;
+        int cantidad = Physics.RaycastNonAlloc(cam.position, cam.forward, impactosInteraccion, alcance, ~0, QueryTriggerInteraction.Collide);
+        RaycastHit[] impactos = impactosInteraccion;
+        if (cantidad == impactos.Length)
+        {
+            impactos = Physics.RaycastAll(cam.position, cam.forward, alcance, ~0, QueryTriggerInteraction.Collide);
+            cantidad = impactos.Length;
+        }
+        if (cantidad == 0) return null;
+
+        int indiceBloqueo = 0;
+        for (int i = 1; i < cantidad; i++)
+            if (impactos[i].distance < impactos[indiceBloqueo].distance)
+                indiceBloqueo = i;
+
+        IInteractuable primero = impactos[indiceBloqueo].collider.GetComponentInParent<IInteractuable>();
+        if (primero != null) return primero;
+
+        int indiceObjetivo = -1;
+        for (int i = 0; i < cantidad; i++)
+        {
+            if (impactos[i].collider.GetComponentInParent<IInteractuable>() == null) continue;
+            if (indiceObjetivo < 0 || impactos[i].distance < impactos[indiceObjetivo].distance)
+                indiceObjetivo = i;
+        }
+
+        if (indiceObjetivo < 0) return null;
+        RaycastHit bloqueo = impactos[indiceBloqueo];
+        RaycastHit objetivo = impactos[indiceObjetivo];
+        if (objetivo.distance - bloqueo.distance > MargenOclusionInteraccion) return null;
+
+        Bounds zonaObjetivo = objetivo.collider.bounds;
+        zonaObjetivo.Expand(0.1f);
+        if (!zonaObjetivo.Contains(bloqueo.point)) return null;
+
+        return objetivo.collider.GetComponentInParent<IInteractuable>();
     }
 
     /// <summary>0 = manos libres con la linterna, 1 = sostiene un objeto en vertical, 2 = en horizontal (animaciones Hold_RightH_*)</summary>
@@ -313,12 +355,15 @@ public class JugadorControl : MonoBehaviour
                 estiloPrompt.normal.textColor = Color.white;
             }
 
+            string texto = interactuableMirado is IInteractuableConTexto conTexto
+                ? conTexto.TextoInteraccion
+                : "Pulsa E para interactuar";
             var rect = new Rect(Screen.width * 0.5f - 125f, Screen.height * 0.5f + 24f, 250f, 28f);
             var colorAnterior = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, 0.9f);
-            GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), "Pulsa E para interactuar", estiloPrompt);
+            GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), texto, estiloPrompt);
             GUI.color = new Color(0.88f, 0.86f, 0.8f, 1f);
-            GUI.Label(rect, "Pulsa E para interactuar", estiloPrompt);
+            GUI.Label(rect, texto, estiloPrompt);
             GUI.color = colorAnterior;
         }
 
