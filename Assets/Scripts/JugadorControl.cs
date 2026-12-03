@@ -76,6 +76,7 @@ public class JugadorControl : MonoBehaviour
     /// <summary>1 = descansado, 0 = sin aliento</summary>
     public float Resistencia { get; private set; } = 1f;
     public bool SinAliento { get; private set; }
+    public bool InterfazModal => interfazModal;
 
     CharacterController cc;
     bool barraActiva;
@@ -84,6 +85,7 @@ public class JugadorControl : MonoBehaviour
     Vector3 cabezaBase;
     Vector3 velXZ;
     bool cursorLibre;
+    bool interfazModal;
     float[] intensidadesEmision;
     Color[] coloresEmision;
     float intensidadLuz;
@@ -121,6 +123,8 @@ public class JugadorControl : MonoBehaviour
         BloquearCursor(true);
         AplicarLinterna();
         PuertasFaro.ConfigurarPuertas();
+        BitacoraInteractuable.ConfigurarEnEscena();
+        PuzzleCandadoCombinacion.ConfigurarEnEscena();
     }
 
     void BloquearCursor(bool si)
@@ -133,6 +137,14 @@ public class JugadorControl : MonoBehaviour
     void Update()
     {
         var kb = Keyboard.current; var rat = Mouse.current; var pad = Gamepad.current;
+        if (interfazModal)
+        {
+            if ((kb != null && (kb.eKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
+                || (pad != null && pad.buttonEast.wasPressedThisFrame))
+                CerrarInterfazModal();
+            return;
+        }
+
         if (kb != null && kb.escapeKey.wasPressedThisFrame) BloquearCursor(cursorLibre);          // alterna
         if (cursorLibre && rat != null && rat.leftButton.wasPressedThisFrame) BloquearCursor(true);
         float dt = Time.deltaTime;
@@ -228,6 +240,21 @@ public class JugadorControl : MonoBehaviour
             if (kb.eKey.wasPressedThisFrame) Agarrar();
         }
         if (pad != null && pad.buttonWest.wasPressedThisFrame) Agarrar();
+    }
+
+    public void MostrarInterfazModal()
+    {
+        interfazModal = true;
+        velXZ = Vector3.zero;
+        Velocidad = Vector3.zero;
+        if (fuentePasos != null && fuentePasos.isPlaying) fuentePasos.Pause();
+        BloquearCursor(false);
+    }
+
+    void CerrarInterfazModal()
+    {
+        interfazModal = false;
+        BloquearCursor(true);
     }
 
     /// <summary>hay suelo bajo el destino y no esta demasiado hundido bajo el mar</summary>
@@ -343,6 +370,8 @@ public class JugadorControl : MonoBehaviour
 
     void OnGUI()
     {
+        if (interfazModal) return;
+
         if (interactuableMirado != null && !cursorLibre)
         {
             if (estiloPrompt == null)
