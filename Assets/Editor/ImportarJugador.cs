@@ -179,6 +179,7 @@ public static class ImportarJugador
         Poner(T("Escenario_Muelle"), null);
         Poner(T("Faro_Cabana"), null);
         Poner(T("Puzle2_IslaAlterada"), null);
+        Poner(T("Puzle1_Muelle"), m => m.name == "Mesa_Navegacion" || m.name == "Reloj_de_Luna");      // mesa de la bitacora (fuera del faro) y reloj de luna
         Poner(T("Caminos_Ocultos"), null);
         Poner(T("Atrezzo_Exterior"), m => m.bounds.size.magnitude > 0.8f);
         Poner(T("Vegetacion_Isla"), m => m.name.StartsWith("Roca_") && m.bounds.size.magnitude > 3f);       // las rocas gordas; la hierba y los arboles no

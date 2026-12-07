@@ -15,6 +15,60 @@ public class BloqueoSendero : MonoBehaviour
     public UnityEvent alAbrirse;
     public bool Abierto { get; private set; }
 
+    [Tooltip("Ancho de cada tramo del relleno de colision que sigue el frente de la roca (m)")] public float anchoTramo = 0.5f;
+
+    void Start() { RellenarColision(); }
+
+    /// <summary>
+    /// El collider de malla de la roca deja pasar al jugador unos centimetros en algunos puntos (la malla es abierta y con huecos entre bloques) y el muro
+    /// invisible esta mas atras que las puntas de la roca. Se añaden cajas macizas, una por tramo, que llegan hasta el punto mas adelantado de la roca
+    /// en ese tramo (lado del jugador, +z) y se apoyan en el muro: asi no se puede entrar en la roca, y desaparecen con el muro al abrirse.
+    /// </summary>
+    void RellenarColision()
+    {
+        var mc = GetComponent<MeshCollider>();
+        var rend = GetComponent<Renderer>();
+        if (muro == null || mc == null || rend == null) return;
+        var muroBox = muro.GetComponent<BoxCollider>();
+        if (muroBox == null) return;
+        Physics.SyncTransforms();
+
+        float frenteMuro = muro.transform.TransformPoint(muroBox.center + new Vector3(0f, 0f, muroBox.size.z * 0.5f)).z;
+        Bounds bb = rend.bounds;
+        float xMin = bb.min.x, xMax = bb.max.x, yMin = bb.min.y, yMax = bb.max.y;
+
+        // el frente de la roca se mide con rayos contra su collider (no hace falta que la malla sea legible): por cada tramo, el punto mas adelantado
+        int tramos = Mathf.Max(1, Mathf.CeilToInt((xMax - xMin) / anchoTramo));
+        var frente = new float[tramos];
+        float zSalida = bb.max.z + 3f;
+        for (int i = 0; i < tramos; i++)
+        {
+            frente[i] = float.MinValue;
+            for (int sx = 0; sx < 3; sx++)
+            {
+                float x = xMin + (i + sx * 0.5f) * anchoTramo;
+                for (float y = yMin; y <= yMax; y += 0.5f)
+                    if (mc.Raycast(new Ray(new Vector3(x, y, zSalida), Vector3.back), out var h, 12f) && h.point.z > frente[i]) frente[i] = h.point.z;
+            }
+        }
+        float zAtras = muro.transform.TransformPoint(muroBox.center).z;
+        float alto = (yMax - yMin) + 14f;
+        int creados = 0;
+        for (int i = 0; i < tramos; i++)
+        {
+            if (frente[i] <= frenteMuro + 0.05f) continue;                 // el muro ya queda por delante en este tramo
+            var caja = new GameObject("RellenoRoca_" + i);
+            caja.transform.SetParent(muro.transform, false);
+            float z0 = zAtras, z1 = frente[i];
+            Vector3 centroMundo = new Vector3(xMin + (i + 0.5f) * anchoTramo, yMin - 2f + alto * 0.5f, (z0 + z1) * 0.5f);
+            caja.transform.position = centroMundo;
+            var bc = caja.AddComponent<BoxCollider>();
+            bc.size = new Vector3(anchoTramo + 0.02f, alto, Mathf.Abs(z1 - z0));
+            creados++;
+        }
+        Debug.Log($"[Puzle 2] Relleno de colision de la roca: {creados} tramos.", this);
+    }
+
     [ContextMenu("Abrir ahora")]
     public void Abrir()
     {

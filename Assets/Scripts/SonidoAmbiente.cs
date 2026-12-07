@@ -24,6 +24,10 @@ public class SonidoAmbiente : MonoBehaviour
     public AudioClip lluviaFuerte;
     public AudioClip lluviaSuave;
     [Range(0f, 1f)] public float volumenLluvia = 0.8f;
+    [Tooltip("Frecuencia maxima de la lluvia al aire libre (Hz): bajarla quita el siseo de ruido blanco")] public float corteLluviaFuerte = 6500f;
+    public float corteLluviaSuave = 9500f;
+    [Tooltip("Cuanto sube y baja el volumen con rachas lentas (0 = constante)")] [Range(0f, 0.5f)] public float rachas = 0.22f;
+    [Tooltip("Tono de la capa fuerte (menos de 1 = gotas mas graves y pesadas)")] [Range(0.7f, 1.1f)] public float tonoLluviaFuerte = 0.92f;
     [Tooltip("Volumen que queda bajo techo (0..1 del de fuera)")] [Range(0f, 1f)] public float lluviaBajoTecho = 0.4f;
     [Tooltip("Frecuencia de corte del filtro bajo techo (Hz): mas bajo = mas apagado")] public float corteBajoTecho = 900f;
 
@@ -160,9 +164,21 @@ public class SonidoAmbiente : MonoBehaviour
         float lluvia = clima != null ? ClimaAgua.LluviaAhora : 0.8f;
         float k = Mathf.InverseLerp(0.45f, 1f, lluvia);
         float techo = Mathf.Lerp(lluviaBajoTecho, 1f, fuera);
-        float corte = Mathf.Lerp(corteBajoTecho, 22000f, fuera * fuera);
-        if (srcFuerte != null) { srcFuerte.volume = volumenLluvia * Mathf.Lerp(0.3f, 1f, k) * techo; filtroFuerte.cutoffFrequency = corte; }
-        if (srcSuave != null) { srcSuave.volume = volumenLluvia * Mathf.Lerp(0.55f, 0.25f, k) * techo; filtroSuave.cutoffFrequency = corte; }
+        float f2 = fuera * fuera;
+        // rachas lentas e independientes en cada capa, para que no suene como un ruido plano
+        float rachaF = 1f + (Mathf.PerlinNoise(Time.time * 0.13f, 3.1f) - 0.5f) * 2f * rachas;
+        float rachaS = 1f + (Mathf.PerlinNoise(Time.time * 0.07f, 9.7f) - 0.5f) * 2f * rachas;
+        if (srcFuerte != null)
+        {
+            srcFuerte.volume = volumenLluvia * Mathf.Lerp(0.3f, 1f, k) * techo * rachaF;
+            filtroFuerte.cutoffFrequency = Mathf.Lerp(corteBajoTecho, corteLluviaFuerte, f2);
+            srcFuerte.pitch = tonoLluviaFuerte * (1f + (rachaF - 1f) * 0.03f);
+        }
+        if (srcSuave != null)
+        {
+            srcSuave.volume = volumenLluvia * Mathf.Lerp(0.55f, 0.25f, k) * techo * rachaS;
+            filtroSuave.cutoffFrequency = Mathf.Lerp(corteBajoTecho, corteLluviaSuave, f2);
+        }
 
         // --- olas: cada medio segundo se eligen los puntos de costa mas cercanos; las fuentes se deslizan hacia ellos
         if (srcOlas.Count > 0)

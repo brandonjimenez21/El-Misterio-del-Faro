@@ -144,9 +144,19 @@ public class JugadorControl : MonoBehaviour
         Cursor.visible = !si;
     }
 
+    /// <summary>Verdadero durante un plano de camara (CamaraCinematica): el jugador no se mueve ni mira, pero la gravedad sigue</summary>
+    [System.NonSerialized] public bool controlBloqueado;
+
     void Update()
     {
         var kb = Keyboard.current; var rat = Mouse.current; var pad = Gamepad.current;
+        if (controlBloqueado)
+        {
+            velXZ = Vector3.zero; velHoriz = 0f;
+            if (fuentePasos != null && fuentePasos.isPlaying) fuentePasos.Pause();
+            if (cc.enabled) { if (cc.isGrounded && velY < 0f) velY = -2f; velY += gravedad * Time.deltaTime; cc.Move(Vector3.up * velY * Time.deltaTime); }
+            return;
+        }
         if (interfazModal)
         {
             if ((kb != null && (kb.eKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
@@ -246,7 +256,7 @@ public class JugadorControl : MonoBehaviour
         // ---- acciones
         if (kb != null && !cursorLibre)
         {
-            if (kb.fKey.wasPressedThisFrame) { linternaEncendida = !linternaEncendida; AplicarLinterna(); }
+            if (kb.fKey.wasPressedThisFrame) AlternarFarol();
             if (kb.eKey.wasPressedThisFrame) Agarrar();
         }
         if (pad != null && pad.buttonWest.wasPressedThisFrame) Agarrar();
@@ -307,8 +317,7 @@ public class JugadorControl : MonoBehaviour
         if (obj != null) obj.Interactuar(this);
     }
 
-    IInteractuable BuscarInteractuableMirado()
-    {
+    public IInteractuable BuscarInteractuableMirado()    {
         var cam = cabeza != null ? cabeza : transform;
         int cantidad = Physics.RaycastNonAlloc(cam.position, cam.forward, impactosInteraccion, alcance, ~0, QueryTriggerInteraction.Collide);
         RaycastHit[] impactos = impactosInteraccion;
@@ -362,6 +371,16 @@ public class JugadorControl : MonoBehaviour
         brillo = Mathf.Clamp01(k);
         AplicarEmision();
     }
+
+    /// <summary>F: con LinternaDinamica la camara se acerca al farol y la llama se sube o se baja; sin ella cambia al instante</summary>
+    void AlternarFarol()
+    {
+        var anim = GetComponent<LinternaDinamica>();
+        if (anim != null && anim.PuedeAnimar) anim.Alternar();
+        else FijarFarol(!linternaEncendida);
+    }
+
+    public void FijarFarol(bool encendido) { linternaEncendida = encendido; AplicarLinterna(); }
 
     void AplicarLinterna()
     {
