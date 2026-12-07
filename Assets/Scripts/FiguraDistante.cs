@@ -83,6 +83,28 @@ public class FiguraDistante : MonoBehaviour
         return true;
     }
 
+    /// <summary>Muestra a la figura en una posicion concreta (se ajusta al suelo) un rato y la oculta. La usa SustosDirector.</summary>
+    public bool MostrarEn(Vector3 pos, float segundos)
+    {
+        if (jugador == null || figura == null || !activa) return false;
+        if (Physics.Raycast(pos + Vector3.up * 40f, Vector3.down, out var h, 90f, ~0, QueryTriggerInteraction.Ignore)) pos = h.point;
+        if (pos.y < 2.5f) return false;                       // no en el agua
+        if (Vector3.Distance(pos, jugador.position) < distanciaHuida * 1.2f) return false;
+        figura.transform.position = pos;
+        Vector3 hacia = jugador.position - pos; hacia.y = 0f;
+        if (hacia.sqrMagnitude > 0.01f) figura.transform.rotation = Quaternion.LookRotation(hacia) * Quaternion.Euler(0f, 180f + Random.Range(-14f, 14f), 0f);
+        figura.SetActive(true);
+        visible = true; mirando = 0f; apariciones++;
+        float t = Mathf.Clamp01(apariciones / (float)Mathf.Max(1, pasosHastaCerca));
+        if (AlAparecer != null) AlAparecer(pos, t);
+        StartCoroutine(OcultarEn(segundos));
+        return true;
+    }
+
+    IEnumerator OcultarEn(float s) { yield return new WaitForSeconds(s); Ocultar(); }
+
+    public void OcultarYa() { Ocultar(); }
+
     IEnumerator OcultarTrasDestello()
     {
         // se queda mientras dura el destello (y un instante mas: el ojo todavia la "ve") y luego ya no esta

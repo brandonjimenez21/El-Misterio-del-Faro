@@ -17,7 +17,34 @@ public class BloqueoSendero : MonoBehaviour
 
     [Tooltip("Ancho de cada tramo del relleno de colision que sigue el frente de la roca (m)")] public float anchoTramo = 0.5f;
 
+    Vector3 posInicial;
+    void Awake() { posInicial = transform.position; }
     void Start() { RellenarColision(); }
+
+    /// <summary>La roca vuelve a subir y cierra el camino (fase inversa del Puzle 2).</summary>
+    public void Cerrar(AudioClip sonido)
+    {
+        if (!Abierto) return;
+        Abierto = false;
+        StopAllCoroutines();
+        if (sonido != null) StartCoroutine(SonarApertura(sonido));
+        StartCoroutine(Subir());
+    }
+
+    IEnumerator Subir()
+    {
+        if (muro != null) muro.SetActive(true);
+        var c = GetComponent<Collider>(); if (c != null) c.enabled = true;
+        var a = transform.position;
+        for (float t = 0f; t < duracion; t += Time.deltaTime)
+        {
+            float u = t / duracion;
+            transform.position = Vector3.Lerp(a, posInicial, u * u * (3f - 2f * u)) + new Vector3(Mathf.Sin(t * 40f), 0f, Mathf.Cos(t * 37f)) * 0.03f * (1f - u);
+            yield return null;
+        }
+        transform.position = posInicial;
+        Physics.SyncTransforms();
+    }
 
     /// <summary>
     /// El collider de malla de la roca deja pasar al jugador unos centimetros en algunos puntos (la malla es abierta y con huecos entre bloques) y el muro

@@ -6,13 +6,14 @@ public sealed class BitacoraInteractuable : MonoBehaviour, IInteractuable, IInte
 {
     const string NombreObjeto = "Bitacora_Farero";
     const string TextoPista =
-        "Hoy, a medianoche, la marea estuvo inusualmente alta. Las rocas del muelle quedaron bajo 3 metros de agua. " +
-        "Justo cuatro horas después de la puesta del sol, a las 8 p. m.";
+        "Hoy, dos horas antes de la medianoche, el mar rugió como nunca. Al dar las cero horas, la marea alcanzó su punto más alto, " +
+        "dejando ningún rastro del antiguo muelle. Tuvieron que pasar cuatro horas más para que las aguas volvieran a calmarse.";
 
     static GUIStyle estiloTitulo;
     static GUIStyle estiloTexto;
     static GUIStyle estiloCierre;
 
+    [Tooltip("Pagina ilustrada (vieja, con el mismo texto). Si esta vacia se dibuja la pagina plana de antes.")] public Texture2D paginaIlustrada;
     bool abierta;
     JugadorControl jugador;
 
@@ -86,11 +87,13 @@ public sealed class BitacoraInteractuable : MonoBehaviour, IInteractuable, IInte
         jugador = quien;
         abierta = true;
         jugador.MostrarInterfazModal();
+        PensamientosGeorge.Leido(NombreObjeto);
     }
 
     void OnGUI()
     {
         if (!abierta) return;
+        if (paginaIlustrada != null) { LecturaInteractuable.DibujarPagina(paginaIlustrada); return; }
 
         PrepararEstilos();
         Color anterior = GUI.color;

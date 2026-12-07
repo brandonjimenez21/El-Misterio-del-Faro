@@ -52,6 +52,14 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
     Vector3 posicionMundialOriginal;
     public bool Resuelto { get; private set; }
     string mensajeEstado;
+    int nivelPista;
+    static readonly string[] Pistas =
+    {
+        "Pista 1/3: fíjate en las cifras que aparecen en el texto de la bitácora, en el orden en que las lees.",
+        "Pista 2/3: hay tres datos: «dos horas», «las cero horas» (00) y «cuatro horas».",
+        "Pista 3/3: escríbelos en orden: 2, 00 y 4. La clave es 2-0-0-4."
+    };
+    void SiguientePista() { nivelPista = Mathf.Min(Pistas.Length, nivelPista + 1); }
 
     public string TextoInteraccion => Resuelto ? "Candado abierto" : "Pulsa E para examinar el candado";
 
@@ -170,6 +178,7 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
             CambiarDigito(indiceSeleccionado, 1);
         if (teclado.downArrowKey.wasPressedThisFrame || teclado.sKey.wasPressedThisFrame)
             CambiarDigito(indiceSeleccionado, -1);
+        if (teclado.hKey.wasPressedThisFrame) SiguientePista();
         if (teclado.enterKey.wasPressedThisFrame || teclado.numpadEnterKey.wasPressedThisFrame)
             ComprobarCombinacion();
     }
@@ -179,6 +188,7 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
     public void Interactuar(JugadorControl quien)
     {
         if (!configurado || Resuelto || vistaAbierta || quien == null) return;
+        if (!PensamientosGeorge.PermitirCandado()) return;
 
         Camera camaraJugador = quien.GetComponentInChildren<Camera>();
         if (camaraJugador == null) camaraJugador = Camera.main;
@@ -383,9 +393,16 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
             GUI.Label(new Rect(0f, Screen.height * 0.055f, Screen.width, 48f),
                 "CANDADO ANTIGUO", estiloTitulo);
             GUI.Label(new Rect(Screen.width * 0.12f, Screen.height * 0.12f, Screen.width * 0.76f, 38f),
-                "A/D o ←/→ elige un disco  |  W/S o ↑/↓ cambia el número", estiloInstrucciones);
+                "A/D o ←/→ elige un disco  |  W/S o ↑/↓ cambia el número  |  H pista", estiloInstrucciones);
 
-            if (!Resuelto) DibujarControles();
+            if (!Resuelto)
+            {
+                DibujarControles();
+                var botonPista = new Rect(Screen.width * 0.5f - 80f, Screen.height * 0.79f, 160f, 36f);
+                if (DibujarBoton(botonPista, nivelPista < Pistas.Length ? "Pista (H)" : "Sin más pistas", false)) SiguientePista();
+                if (nivelPista > 0)
+                    GUI.Label(new Rect(Screen.width * 0.12f, Screen.height * 0.84f, Screen.width * 0.76f, 60f), Pistas[nivelPista - 1], estiloInstrucciones);
+            }
 
             if (!string.IsNullOrEmpty(mensajeEstado))
             {

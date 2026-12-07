@@ -317,7 +317,33 @@ public class JugadorControl : MonoBehaviour
         if (obj != null) obj.Interactuar(this);
     }
 
-    public IInteractuable BuscarInteractuableMirado()    {
+    public IInteractuable BuscarInteractuableMirado()
+    {
+        var directo = BuscarInteractuableRayo();
+        return directo != null ? directo : BuscarInteractuableEsfera();
+    }
+
+    /// <summary>Respaldo con un rayo grueso: objetos finos o pequenos (libro, hojas) se detectan aunque la mirilla no caiga justo encima.</summary>
+    IInteractuable BuscarInteractuableEsfera()
+    {
+        var cam = cabeza != null ? cabeza : transform;
+        var hits = Physics.SphereCastAll(cam.position, 0.16f, cam.forward, alcance, ~0, QueryTriggerInteraction.Collide);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        IInteractuable mejor = null; float dMejor = float.MaxValue, dSolido = float.MaxValue;
+        foreach (var h in hits)
+        {
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            var inter = h.collider.GetComponentInParent<IInteractuable>();
+            if (inter != null) { if (h.distance < dMejor) { dMejor = h.distance; mejor = inter; } }
+            else if (!h.collider.isTrigger && h.distance < dSolido) dSolido = h.distance;
+        }
+        // lo solido solo tapa si esta claramente por delante (la mesa bajo el libro no lo tapa)
+        if (mejor != null && dSolido > dMejor - 0.4f) return mejor;
+        return null;
+    }
+
+    IInteractuable BuscarInteractuableRayo()
+    {
         var cam = cabeza != null ? cabeza : transform;
         int cantidad = Physics.RaycastNonAlloc(cam.position, cam.forward, impactosInteraccion, alcance, ~0, QueryTriggerInteraction.Collide);
         RaycastHit[] impactos = impactosInteraccion;
@@ -432,7 +458,10 @@ public class JugadorControl : MonoBehaviour
                 estiloPrompt = new GUIStyle(GUI.skin.label)
                 {
                     alignment = TextAnchor.MiddleCenter,
-                    fontSize = Mathf.Clamp(Screen.height / 55, 14, 20)
+                    fontSize = Mathf.Clamp(Screen.height / 50, 16, 24),
+                    wordWrap = false,
+                    clipping = TextClipping.Overflow,
+                    fontStyle = FontStyle.Bold
                 };
                 estiloPrompt.normal.textColor = Color.white;
             }
@@ -440,7 +469,7 @@ public class JugadorControl : MonoBehaviour
             string texto = interactuableMirado is IInteractuableConTexto conTexto
                 ? conTexto.TextoInteraccion
                 : "Pulsa E para interactuar";
-            var rect = new Rect(Screen.width * 0.5f - 125f, Screen.height * 0.5f + 24f, 250f, 28f);
+            var rect = new Rect(Screen.width * 0.5f - 300f, Screen.height * 0.5f + 28f, 600f, 40f);
             var colorAnterior = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, 0.9f);
             GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), texto, estiloPrompt);

@@ -40,7 +40,9 @@ public class Relampagos : MonoBehaviour
     {
         while (true)
         {
-            yield return new WaitForSeconds(Random.Range(intervaloMin, intervaloMax));
+            // los relampagos van a ritmo de la tormenta: con aguacero llegan casi al doble de seguido, en la llovizna se espacian
+            float espera = Random.Range(intervaloMin, intervaloMax), acumulado = 0f;
+            while (acumulado < espera) { acumulado += Time.deltaTime * Mathf.Lerp(0.45f, 1.6f, ClimaAgua.Aguacero); yield return null; }
             yield return Destello();
         }
     }

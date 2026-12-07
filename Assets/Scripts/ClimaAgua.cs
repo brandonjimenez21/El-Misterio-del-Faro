@@ -97,10 +97,14 @@ public class ClimaAgua : MonoBehaviour
         }
         float dt = Time.deltaTime;
 
-        // chaparrones: dos senos lentos desfasados, nunca deja de llover
-        float t = Time.time / Mathf.Max(periodoChaparron, 1f) * 2f * Mathf.PI;
-        float k = 0.5f + 0.32f * Mathf.Sin(t) + 0.18f * Mathf.Sin(t * 2.71f + 1.9f);
-        lluviaAhora = Mathf.Lerp(lluviaMin, lluviaMax, Mathf.Clamp01(k));
+        // tormenta viva: tres escalas de ruido (minutos, decenas de segundos y segundos) con una fase distinta en cada partida.
+        // Hay rachas de llovizna casi calmada y aguaceros; nunca el mismo patron dos veces. 'periodoChaparron' ajusta la escala lenta.
+        float esc = 75f / Mathf.Max(periodoChaparron, 1f);
+        float lenta = Mathf.SmoothStep(0.2f, 0.8f, Mathf.PerlinNoise(Time.time * 0.006f * esc + semillaTormenta, 3.7f));
+        float media = Mathf.PerlinNoise(Time.time * 0.028f * esc + semillaTormenta, 11.3f) - 0.5f;
+        float rapida = Mathf.PerlinNoise(Time.time * 0.14f * esc + semillaTormenta, 23.9f) - 0.5f;
+        float k = 0.18f + 0.62f * lenta + 0.28f * media + 0.1f * rapida;
+        lluviaAhora = Mathf.Lerp(0.26f, Mathf.Max(lluviaMax, 0.3f), Mathf.Clamp01(k));
         if (lluvia != null) lluvia.intensidad = lluviaAhora;
 
         // los charcos se llenan con la lluvia y se secan despacio cuando afloja
@@ -190,6 +194,9 @@ public class ClimaAgua : MonoBehaviour
         return c.fuerzaAhora * Mathf.Exp(-x * x / (s * s)) * Mathf.Exp(-lt * lt);
     }
 
+    static readonly float semillaTormenta = (float)(new System.Random().NextDouble() * 500.0);
+    /// <summary>0 = llovizna casi calmada, 1 = aguacero (para el viento y los truenos)</summary>
+    public static float Aguacero => Mathf.InverseLerp(0.26f, 1f, LluviaAhora);
     public static float LluviaAhora => instancia != null ? instancia.lluviaAhora : 0f;
 
     /// <summary>Lanza una ola grande ya (para probar).</summary>

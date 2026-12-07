@@ -51,6 +51,11 @@ public class SonidoAmbiente : MonoBehaviour
     [Tooltip("Segundos entre graznidos (min, max)")] public Vector2 intervaloCuervos = new Vector2(80f, 220f);
 
     [Header("Terror")]
+    /// <summary>1 = lluvia normal; baja mientras suena un susurro para que se oiga (lo controla AgacharLluvia)</summary>
+    public static float FactorLluvia = 1f;
+    static float agachadaHasta;
+    public static void AgacharLluvia(float segundos) { agachadaHasta = Mathf.Max(agachadaHasta, Time.time + segundos); }
+
     public AudioClip susurros;
     [Range(0f, 1f)] public float volumenSusurros = 0.4f;
     public AudioClip respiracion;
@@ -159,6 +164,7 @@ public class SonidoAmbiente : MonoBehaviour
     {
         if (oyente == null) { var l = FindAnyObjectByType<AudioListener>(); if (l != null) oyente = l.transform; else return; }
         float fuera = lluviaCamara != null ? lluviaCamara.FactorExterior : 1f;
+        FactorLluvia = Mathf.MoveTowards(FactorLluvia, Time.time < agachadaHasta ? 0.2f : 1f, Time.deltaTime * (Time.time < agachadaHasta ? 3f : 0.5f));
 
         // --- lluvia: la capa fuerte entra con el chaparron, la suave queda de fondo
         float lluvia = clima != null ? ClimaAgua.LluviaAhora : 0.8f;
@@ -170,13 +176,13 @@ public class SonidoAmbiente : MonoBehaviour
         float rachaS = 1f + (Mathf.PerlinNoise(Time.time * 0.07f, 9.7f) - 0.5f) * 2f * rachas;
         if (srcFuerte != null)
         {
-            srcFuerte.volume = volumenLluvia * Mathf.Lerp(0.3f, 1f, k) * techo * rachaF;
+            srcFuerte.volume = volumenLluvia * Mathf.Lerp(0.3f, 1f, k) * techo * rachaF * FactorLluvia;
             filtroFuerte.cutoffFrequency = Mathf.Lerp(corteBajoTecho, corteLluviaFuerte, f2);
             srcFuerte.pitch = tonoLluviaFuerte * (1f + (rachaF - 1f) * 0.03f);
         }
         if (srcSuave != null)
         {
-            srcSuave.volume = volumenLluvia * Mathf.Lerp(0.55f, 0.25f, k) * techo * rachaS;
+            srcSuave.volume = volumenLluvia * Mathf.Lerp(0.55f, 0.25f, k) * techo * rachaS * FactorLluvia;
             filtroSuave.cutoffFrequency = Mathf.Lerp(corteBajoTecho, corteLluviaSuave, f2);
         }
 
@@ -283,8 +289,9 @@ public class SonidoAmbiente : MonoBehaviour
         s.time = Random.Range(0f, Mathf.Max(0f, s.clip.length - 6f));
         s.pitch = Random.Range(0.9f, 1f);
         s.Play();
-        float pico = volumenSusurros * Mathf.Lerp(0.5f, 1f, cercania);
+        float pico = Mathf.Min(1f, volumenSusurros * 1.8f * Mathf.Lerp(0.6f, 1f, cercania));
         float dur = Random.Range(2.5f, 4.5f);
+        AgacharLluvia(dur + 2.5f);
         for (float t = 0f; t < 0.6f; t += Time.deltaTime) { s.volume = pico * t / 0.6f; yield return null; }
         yield return new WaitForSeconds(dur);
         for (float t = 0f; t < 1.5f; t += Time.deltaTime) { s.volume = pico * (1f - t / 1.5f); yield return null; }
