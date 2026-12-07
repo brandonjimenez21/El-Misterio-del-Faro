@@ -14,18 +14,31 @@ public sealed class PuertaInteractuable : MonoBehaviour, IInteractuable, IIntera
     public string TextoInteraccion => abierta ? "Pulsa E para cerrar" : "Pulsa E para abrir";
     public bool EstaAnimando => animacion != null;
 
-    public void Configurar(Vector3 eje, Bounds limites)
+    public void Configurar(Vector3 eje, Renderer[] piezas)
     {
         ejeApertura = eje.normalized;
         rotacionCerrada = transform.rotation;
 
+        // caja de colision medida en los ejes del pivote, para que quede ceñida aunque la puerta este girada
+        Bounds limites = default;
+        bool hay = false;
+        foreach (Renderer pieza in piezas)
+        {
+            Bounds local = pieza.localBounds;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 esquina = local.center + Vector3.Scale(local.extents, new Vector3(x, y, z));
+                Vector3 punto = transform.InverseTransformPoint(pieza.transform.TransformPoint(esquina));
+                if (!hay) { limites = new Bounds(punto, Vector3.zero); hay = true; }
+                else limites.Encapsulate(punto);
+            }
+        }
+
         BoxCollider colision = gameObject.AddComponent<BoxCollider>();
-        colision.center = transform.InverseTransformPoint(limites.center);
-        colision.size = transform.InverseTransformVector(limites.size);
-        colision.size = new Vector3(
-            Mathf.Max(0.05f, Mathf.Abs(colision.size.x)),
-            Mathf.Max(0.05f, Mathf.Abs(colision.size.y)),
-            Mathf.Max(0.05f, Mathf.Abs(colision.size.z)));
+        colision.center = limites.center;
+        colision.size = Vector3.Max(limites.size, Vector3.one * 0.05f);
     }
 
     public void Interactuar(JugadorControl jugador)

@@ -326,17 +326,18 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
         yield return Fundir(0f, 1f, 0.45f);
 
         CerrarVista();
-        Reproducir(sonidoDesbloqueo, posicionMundialOriginal, 1f);
-        yield return EsperarTiempoReal(sonidoDesbloqueo != null ? sonidoDesbloqueo.length : 0f);
+        // la pantalla esta en negro: los sonidos se encadenan sin esperar a que termine cada audio entero
+        ReproducirDesde(sonidoDesbloqueo, posicionMundialOriginal, InicioUtilDesbloqueo);
+        yield return EsperarTiempoReal(sonidoDesbloqueo != null ? EsperaDesbloqueo : 0f);
 
         puerta.Abrir();
         Reproducir(sonidoAbrirPuerta, puerta.transform.position, 1f);
-        yield return EsperarPuertaYAudio(puerta, sonidoAbrirPuerta);
+        yield return EsperarTiempoReal(EsperaAbrir);
 
         jugadorEntrada.Teletransportar(destinoInterior, direccionEntrada);
         puerta.Cerrar();
         Reproducir(sonidoCerrarPuerta, puerta.transform.position, 1f);
-        yield return EsperarPuertaYAudio(puerta, sonidoCerrarPuerta);
+        yield return EsperarTiempoReal(EsperaCerrar);          // el portazo termina mientras se aclara la pantalla
 
         yield return Fundir(1f, 0f, 0.55f);
         transicionActiva = false;
@@ -365,19 +366,25 @@ public sealed class PuzzleCandadoCombinacion : MonoBehaviour, IInteractuable, II
         }
     }
 
-    static IEnumerator EsperarPuertaYAudio(PuertaInteractuable puerta, AudioClip clip)
-    {
-        float transcurrido = 0f;
-        while ((puerta != null && puerta.EstaAnimando) || transcurrido < (clip != null ? clip.length : 0f))
-        {
-            transcurrido += Time.unscaledDeltaTime;
-            yield return null;
-        }
-    }
+    // tiempos de la entrada en negro (segundos). El audio del candado dura 6 s pero empieza con 2.2 s casi mudos y el chasquido llega a los 3.7 s.
+    const float InicioUtilDesbloqueo = 2.2f, EsperaDesbloqueo = 1.7f, EsperaAbrir = 1.1f, EsperaCerrar = 0.6f;
 
     static void Reproducir(AudioClip clip, Vector3 posicion, float volumen)
     {
         if (clip != null) AudioSource.PlayClipAtPoint(clip, posicion, volumen);
+    }
+
+    static void ReproducirDesde(AudioClip clip, Vector3 posicion, float segundo)
+    {
+        if (clip == null) return;
+        var objeto = new GameObject("SFX_Desbloqueo_Candado");
+        objeto.transform.position = posicion;
+        var fuente = objeto.AddComponent<AudioSource>();
+        fuente.clip = clip;
+        fuente.spatialBlend = 1f;
+        fuente.time = Mathf.Clamp(segundo, 0f, Mathf.Max(0f, clip.length - 0.1f));
+        fuente.Play();
+        Destroy(objeto, clip.length - fuente.time + 0.2f);
     }
 
     void OnGUI()

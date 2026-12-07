@@ -94,14 +94,36 @@ static class PuertasFaro
         Vector3 bisagra = ObtenerBisagra(limites, configuracion.trampilla, out ejeApertura);
         var pivote = new GameObject(configuracion.nombre + "_Pivote");
         SceneManager.MoveGameObjectToScene(pivote, modelo.gameObject.scene);
-        pivote.transform.SetPositionAndRotation(bisagra, Quaternion.identity);
+        Quaternion giro = Quaternion.identity;
+        // La puerta de madera esta girada respecto a los ejes del mundo: la bisagra sale de la orientacion de su propia tabla,
+        // no de la caja alineada con el mundo (que la dejaba fuera del plano de la puerta y se abria mal).
+        if (configuracion.nombre == "Puerta_Principal")
+            BisagraDeLaHoja(piezas, ref bisagra, ref giro);
+        pivote.transform.SetPositionAndRotation(bisagra, giro);
         foreach (Transform pieza in piezas)
             pieza.SetParent(pivote.transform, true);
 
         PuertaInteractuable puerta = pivote.AddComponent<PuertaInteractuable>();
-        puerta.Configurar(ejeApertura, limites);
+        puerta.Configurar(ejeApertura, renderers);
         Debug.Log($"Puerta interactuable configurada: {configuracion.nombre}.", pivote);
         Physics.SyncTransforms();
+    }
+
+    /// <summary>Bisagra en el canto de la hoja (el lado de los herrajes) y pivote orientado como ella.</summary>
+    static void BisagraDeLaHoja(List<Transform> piezas, ref Vector3 bisagra, ref Quaternion giro)
+    {
+        Transform cuerpo = piezas.Find(p => p.name == "PuertaVar2_Cuerpo");
+        Transform herraje = piezas.Find(p => p.name == "PuertaVar2_Herraje");
+        Renderer hoja = cuerpo != null ? cuerpo.GetComponent<Renderer>() : null;
+        if (hoja == null) return;
+
+        Vector3 ancho = Vector3.ProjectOnPlane(cuerpo.right, Vector3.up).normalized;
+        float medio = Mathf.Abs(cuerpo.TransformVector(new Vector3(hoja.localBounds.extents.x, 0f, 0f)).magnitude);
+        Vector3 centro = hoja.bounds.center;
+        Renderer hierro = herraje != null ? herraje.GetComponent<Renderer>() : null;
+        if (hierro != null && Vector3.Dot(hierro.bounds.center - centro, ancho) < 0f) ancho = -ancho;
+        bisagra = centro + ancho * medio;
+        giro = Quaternion.LookRotation(Vector3.Cross(ancho, Vector3.up), Vector3.up);
     }
 
     static Renderer[] ObtenerRenderers(List<Transform> piezas)
