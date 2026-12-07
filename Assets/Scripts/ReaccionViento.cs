@@ -22,6 +22,9 @@ public class ReaccionViento : MonoBehaviour
     static readonly int idRafaga = Shader.PropertyToID("_FaroRafaga");
 
     float calma, rafaga;
+    /// <summary>0 = viento normal, 1 = cortado de golpe; y la rafaga del ultimo relampago (para el sonido del viento)</summary>
+    public float NivelCalma { get { return calma; } }
+    public float NivelRafaga { get { return rafaga; } }
     float calmaHasta;
 
     void Awake() { Instancia = this; Aplicar(); }

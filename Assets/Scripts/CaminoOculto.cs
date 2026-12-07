@@ -32,6 +32,12 @@ public class CaminoOculto : MonoBehaviour
         bloque.SetFloat(IdRevelado, revelado);
         rend.SetPropertyBlock(bloque);
         rend.enabled = revelado > 0.001f || !Application.isPlaying;   // en juego, mientras esta oculto ni se dibuja
+        // y tampoco se pisa ni tapa lo que hay detras: un camino invisible con collider activo bloqueaba rayos (la E del libro) y se podia andar sobre el aire
+        if (Application.isPlaying)
+        {
+            bool solido = revelado > 0.5f;
+            foreach (var c in GetComponents<Collider>()) if (c.enabled != solido) c.enabled = solido;
+        }
     }
 
     [ContextMenu("Probar revelado")]

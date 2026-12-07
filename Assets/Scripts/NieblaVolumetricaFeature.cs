@@ -53,6 +53,9 @@ public class NieblaVolumetricaFeature : ScriptableRendererFeature
     /// <summary>Tope de muestras por pixel. Lo baja CalidadAutomatica en equipos lentos (48 = sin tope).</summary>
     public static int LimitePasos = 48;
 
+    /// <summary>0 = normal, 1 = niebla cerrada (la densidad se multiplica). Lo usa NieblaCerrada.</summary>
+    public static float Intensificar = 0f;
+
     Material material;
     Pase pase;
 
@@ -135,18 +138,20 @@ public class NieblaVolumetricaFeature : ScriptableRendererFeature
             material.SetVector(idNieblaTam, new Vector4(1f / desc.width, 1f / desc.height, desc.width, desc.height));
             material.SetInt(idPasos, Mathf.Min(a.pasos, Mathf.Max(4, LimitePasos)));
             material.SetFloat(idDistancia, a.distancia);
-            material.SetFloat(idDensidad, a.densidad);
-            material.SetFloat(idExtincion, a.extincion);
-            material.SetFloat(idAlturaBase, a.alturaBase);
-            material.SetFloat(idCaidaAltura, a.caidaAltura);
-            material.SetFloat(idIntLocales, a.lucesLocales);
+            float ni = Intensificar;
+            material.SetFloat(idDensidad, a.densidad * (1f + 10f * ni));
+            material.SetFloat(idExtincion, a.extincion * (1f + 5f * ni));
+            material.SetFloat(idAlturaBase, Mathf.Lerp(a.alturaBase, 70f, ni));          // niebla cerrada: sube y llena todo, no solo a ras de suelo
+            material.SetFloat(idCaidaAltura, Mathf.Lerp(a.caidaAltura, 0.01f, ni));
+            material.SetFloat(idIntLocales, a.lucesLocales * (1f + 1.8f * ni));        // las luces se difuminan en el humo
             material.SetFloat(idIntLuna, a.luna);
             material.SetFloat(idIntDireccionales, a.relampago);
             material.SetFloat(idAnisotropia, a.anisotropia);
             material.SetFloat(idMaxAtenuacion, a.brilloMaximo);
-            material.SetFloat(idRuido, a.ruido);
-            material.SetFloat(idEscalaRuido, 1f / Mathf.Max(0.5f, a.tamanoRuido));
-            material.SetVector(idVientoRuido, a.viento / Mathf.Max(0.5f, a.tamanoRuido));
+            material.SetFloat(idRuido, Mathf.Lerp(a.ruido, 0.95f, ni));                // jirones muy marcados: parece humo
+            float tam = Mathf.Lerp(a.tamanoRuido, 3.2f, ni);
+            material.SetFloat(idEscalaRuido, 1f / Mathf.Max(0.5f, tam));
+            material.SetVector(idVientoRuido, a.viento * Mathf.Lerp(1f, 2.4f, ni) / Mathf.Max(0.5f, tam));
             material.SetFloat(idFuerza, Mathf.Lerp(a.interior, 1f, exterior));
 
             Pasada(grafo, recursos, "Niebla volumetrica: trazar", 0, TextureHandle.nullHandle, texA, AccessFlags.WriteAll);

@@ -17,9 +17,9 @@ Puzle 2: Los Postes de Navegación Espejo (Regresar al faro)
 1. El problema: El jugador da la vuelta confiado para regresar al faro por el camino por el que vino, pero descubre que el sendero de tierra se corta abruptamente en un risco o está bloqueado por una formación rocosa imprevista. El faro se ve a lo lejos, pero está completamente inaccesible por tierra.
 
 2. La pista ambiental: Al explorar los alrededores de este nuevo sendero cortado, el jugador encuentra tres antiguos postes de piedra o mojones de navegación antiguos que han emergido del suelo (algo que no estaba cuando llegó).
-Cerca de ahí, en una roca plana, hay un grabado desgastado con los puntos cardinales o las fases de la luna, y una nota o inscripción que reza: "Para enderezar el camino de los ciegos, el reflejo debe mirar al oeste, el origen al norte y el fin al abismo".
+Cerca de ahí, en una roca plana, hay un grabado desgastado con los puntos cardinales o las fases de la luna, y una nota o inscripción que reza: "Para enderezar el camino de los ciegos, el reflejo debe mirar al oeste, el origen al norte y el fin al abismo". El abismo se identifica por el borde rocoso sobre el que asoman los tentáculos del calamar.
 
-3. La solución: El jugador debe acercarse a cada uno de los tres postes de piedra y girarlos o interactuar con ellos para orientar sus símbolos o placas grabadas hacia las direcciones correctas descritas en la pista (Norte, Oeste, etc.).
+3. La solución: El jugador debe acercarse a cada uno de los tres postes de piedra y girarlos o interactuar con ellos para orientar sus símbolos o placas grabadas hacia las direcciones correctas descritas en la pista: Reflejo al oeste, Origen al norte y Fin hacia las rocas del borde donde se oculta el calamar.
 Una vez que los tres postes están alineados correctamente, se escucha un sonido grave de piedra deslizándose: las rocas que bloqueaban el paso se mueven lentamente, revelando de nuevo el camino despejado y seguro que conecta directamente con la puerta principal del faro.
 
 Puzle 3: El Circuito de Vapor y Contrapesos (Acceder a la cúspide)

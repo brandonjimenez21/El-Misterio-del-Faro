@@ -10,6 +10,8 @@ using UnityEngine.Rendering.Universal;
 /// </summary>
 public class TensionJugador : MonoBehaviour
 {
+    /// <summary>Multiplica el campo de vision (1 = normal). Los planos de camara (zoom al tiburon) lo usan para no pelear con el FOV de la tension.</summary>
+    public static float FactorFov = 1f;
     public static TensionJugador Instancia { get; private set; }
     /// <summary>Tension actual 0..1 (0 si no hay sistema)</summary>
     public static float Valor { get { return Instancia != null ? Mathf.Clamp01(Instancia.valor + Instancia.pulso) : 0f; } }
@@ -112,7 +114,7 @@ public class TensionJugador : MonoBehaviour
         // los efectos entran despacio (curva) y casi no se notan con poca tension
         if (volumen != null) volumen.weight = t * t * (3f - 2f * t);
         if (cam != null)
-            cam.fieldOfView = fovBase - zoomSusto * pulso * pulso + Mathf.Sin(Time.time * 0.9f) * respiracion * valor * 0.5f;
+            cam.fieldOfView = (fovBase - zoomSusto * pulso * pulso + Mathf.Sin(Time.time * 0.9f) * respiracion * valor * 0.5f) * FactorFov;
     }
 
     float Calcular()

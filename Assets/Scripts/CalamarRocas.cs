@@ -73,6 +73,11 @@ public class CalamarRocas : MonoBehaviour
 
     void Ir(Fase f, Vector3 pos, Quaternion rot)
     {
+        if (f == Fase.Surgiendo && AudiosTerror.Instancia != null)
+        {
+            var j = Camera.main;
+            if (j != null && Vector3.Distance(j.transform.position, transform.position) < 90f) AudiosTerror.Sonar2D(AudiosTerror.Instancia.criatura, 0.75f);
+        }
         fase = f;
         t0 = Time.time;
         pDesde = transform.position; qDesde = transform.rotation;

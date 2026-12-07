@@ -30,6 +30,20 @@ public class LluviaSigueCamara : MonoBehaviour
     /// <summary>1 = la camara esta fuera, 0 = dentro de la cabana o la torre (cambia suave). Lo usa el sonido.</summary>
     public float FactorExterior => factorInterior;
 
+    void Start()
+    {
+        // la lluvia no atraviesa el faro: cada gota que entra en una zona interior desaparece
+        if (lluvia == null || zonasInterior == null) return;
+        var disparo = lluvia.trigger;
+        disparo.enabled = true;
+        int n = 0;
+        foreach (var z in zonasInterior) if (z != null) disparo.SetCollider(n++, z);
+        disparo.inside = ParticleSystemOverlapAction.Kill;
+        disparo.enter = ParticleSystemOverlapAction.Kill;
+        disparo.outside = ParticleSystemOverlapAction.Ignore;
+        disparo.exit = ParticleSystemOverlapAction.Ignore;
+    }
+
     void LateUpdate()
     {
         if (cam == null) { if (Camera.main != null) cam = Camera.main.transform; else return; }

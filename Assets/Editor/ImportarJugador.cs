@@ -77,6 +77,7 @@ public static class ImportarJugador
         mi.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
         foreach (var m in materiales) mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), m.name), m);
         mi.animationType = ModelImporterAnimationType.Generic;
+        mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
         mi.importAnimation = true;
         mi.importCameras = false; mi.importLights = false;
         mi.bakeAxisConversion = false;
@@ -178,11 +179,84 @@ public static class ImportarJugador
         Poner(T("Escenario_Muelle"), null);
         Poner(T("Faro_Cabana"), null);
         Poner(T("Puzle2_IslaAlterada"), null);
+        Poner(T("Puzle1_Muelle"), m => m.name == "Mesa_Navegacion" || m.name == "Reloj_de_Luna");      // mesa de la bitacora (fuera del faro) y reloj de luna
+        Poner(T("Puzle3_InteriorFaro"), m => m.name == "Caldera_Cuerpo" || m.name == "Mesa_Trabajo");   // maquina y mesa de las cerillas
         Poner(T("Caminos_Ocultos"), null);
         Poner(T("Atrezzo_Exterior"), m => m.bounds.size.magnitude > 0.8f);
         Poner(T("Vegetacion_Isla"), m => m.name.StartsWith("Roca_") && m.bounds.size.magnitude > 3f);       // las rocas gordas; la hierba y los arboles no
+        ParedesDelFaro();
         Physics.SyncTransforms();
         Debug.Log("[Faro] " + n + " colisionadores de malla anadidos");
+    }
+
+    /// <summary>
+    /// Las paredes del faro son cascaras de UNA cara que mira hacia fuera. Desde dentro: (a) el MeshCollider no frenaba (se salia
+    /// y no se podia volver) y (b) se veia el reverso, que las luces de dentro no iluminan (pared negra). A cada una se le suma un
+    /// hijo con la misma malla del reves (colision) y, en las que se pintan por las dos caras, con las normales hacia dentro (dibujo).
+    /// </summary>
+    [MenuItem("Faro/Importar/Paredes del faro solidas por dentro")]
+    public static void ParedesDelFaro()
+    {
+        var faro = GameObject.Find("Faro_Cabana");
+        if (faro == null) return;
+        const string carpeta = "Assets/Models/Faro/Colisiones";
+        if (!AssetDatabase.IsValidFolder(carpeta)) AssetDatabase.CreateFolder("Assets/Models/Faro", "Colisiones");
+        var paredes = new System.Collections.Generic.HashSet<string> { "Cube.061", "Cube.080", "Faro_Plane.004", "Cylinder", "Cylinder.007", "Cylinder.058" };
+        var conCaraInterior = new System.Collections.Generic.HashSet<string> { "Cube.061", "Cylinder", "Cylinder.007", "Cylinder.058" };
+        int n = 0;
+        foreach (var mf in faro.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (!paredes.Contains(mf.name) || mf.sharedMesh == null) continue;
+            var viejo = mf.transform.Find("Colision_Interior");
+            if (viejo != null) Object.DestroyImmediate(viejo.gameObject);
+
+            var origen = mf.sharedMesh;
+            string ruta = carpeta + "/Col_" + mf.name + ".asset";
+            var malla = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
+            if (malla == null) { malla = new Mesh(); AssetDatabase.CreateAsset(malla, ruta); }
+            malla.Clear();
+            malla.name = "Col_" + mf.name;
+            malla.indexFormat = origen.indexFormat;
+            malla.vertices = origen.vertices;
+            var normales = origen.normals;
+            for (int i = 0; i < normales.Length; i++) normales[i] = -normales[i];
+            malla.normals = normales;
+            var tangentes = origen.tangents;
+            for (int i = 0; i < tangentes.Length; i++) tangentes[i].w = -tangentes[i].w;
+            malla.tangents = tangentes;
+            malla.uv = origen.uv;
+            malla.subMeshCount = origen.subMeshCount;
+            for (int s = 0; s < origen.subMeshCount; s++)
+            {
+                var triangulos = origen.GetTriangles(s);
+                for (int i = 0; i + 2 < triangulos.Length; i += 3) (triangulos[i], triangulos[i + 1]) = (triangulos[i + 1], triangulos[i]);
+                malla.SetTriangles(triangulos, s);
+            }
+            malla.RecalculateBounds();
+            EditorUtility.SetDirty(malla);
+
+            var hijo = new GameObject("Colision_Interior");
+            hijo.transform.SetParent(mf.transform, false);
+            hijo.AddComponent<MeshCollider>().sharedMesh = malla;
+
+            var original = mf.GetComponent<MeshRenderer>();
+            if (original != null && conCaraInterior.Contains(mf.name))
+            {
+                // cada cara se dibuja por su lado: la original solo por fuera, la copia solo por dentro (sin parpadeos)
+                foreach (var mat in original.sharedMaterials)
+                    if (mat != null && mat.HasProperty("_Cull")) { mat.SetFloat("_Cull", 2f); mat.doubleSidedGI = false; EditorUtility.SetDirty(mat); }
+                original.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+                hijo.AddComponent<MeshFilter>().sharedMesh = malla;
+                var dibujo = hijo.AddComponent<MeshRenderer>();
+                dibujo.sharedMaterials = original.sharedMaterials;
+                dibujo.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            n++;
+        }
+        AssetDatabase.SaveAssets();
+        Physics.SyncTransforms();
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(faro.scene);
+        Debug.Log("[Faro] " + n + " paredes del faro solidas y visibles tambien por dentro");
     }
 
     // ------------------------------------------------------------------ bloqueo del sendero (Puzle 2)
@@ -213,6 +287,10 @@ public static class ImportarJugador
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(FBX);
         if (prefab == null) return;
+        Avatar avatar = null;
+        foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(FBX))
+            if (asset is Avatar importedAvatar) { avatar = importedAvatar; break; }
+        if (avatar == null) { Debug.LogWarning("[Faro] No se encontro Avatar en " + FBX); return; }
         var cam = Camera.main;
         if (cam == null) { Debug.LogWarning("[Faro] No hay Main Camera"); return; }
         for (int i = cam.transform.childCount - 1; i >= 0; i--)          // los brazos cuelgan de la camara: no caen con el Jugador viejo
@@ -249,7 +327,7 @@ public static class ImportarJugador
         // brazos: el origen del modelo esta a la altura del pecho (hombros 0.52 sobre el origen) y la camara a ~0.72 sobre el
         var brazos = (GameObject)PrefabUtility.InstantiatePrefab(prefab, cam.transform);
         brazos.name = "Brazos";
-        // el modelo (Blender: exportar_protagonista.py) ya trae el brazo izquierdo relajado y el derecho doblado con la linterna: solo hay que
+        // el modelo (Blender: exportar_protagonista.py) ya trae el brazo derecho relajado y el izquierdo doblado con la linterna: solo hay que
         // ponerlo bajo la camara para que las manos queden en el tercio inferior de la pantalla,
         // una a cada lado, y los hombros fuera de cuadro. Valores hallados midiendo las munecas en pantalla.
         brazos.transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
@@ -257,6 +335,7 @@ public static class ImportarJugador
         brazos.transform.localPosition = new Vector3(0f, -0.78f, 0.45f);
         var an = brazos.GetComponent<Animator>();
         if (an == null) an = brazos.AddComponent<Animator>();
+        an.avatar = avatar;
         an.runtimeAnimatorController = ctrl;
         an.applyRootMotion = false;
         an.cullingMode = AnimatorCullingMode.AlwaysAnimate;

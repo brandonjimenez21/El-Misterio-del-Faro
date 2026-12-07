@@ -8,16 +8,25 @@ public interface IInteractuable
     void Interactuar(JugadorControl jugador);
 }
 
+public interface IInteractuableConTexto
+{
+    string TextoInteraccion { get; }
+}
+
 /// <summary>
 /// Jugador en primera persona (proyecto con el Input System nuevo): mirar con raton o mando, andar y correr, cabeceo al caminar,
 /// brazos del protagonista con la linterna (animaciones de Alejandro: Idle / Marcha / Agarrar / Sostener objeto), pasos segun el suelo
 /// y limite del agua (no se mete mas alla de "profundidadMax" bajo el nivel del mar).
-///   WASD / stick izq. = mover   Raton / stick der. = mirar   Shift = correr   E = agarrar/usar   F = linterna   Esc = soltar el raton
+///   WASD / stick izq. = mover   Raton / stick der. = mirar   Shift = correr   E = interactuar   F = linterna   Esc = soltar el raton
 /// Jerarquia que arma Faro > Importar > Jugador y colisiones:  Jugador (CharacterController) > Cabeza > Main Camera > Brazos (modelo con Animator).
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class JugadorControl : MonoBehaviour
 {
+    const float MargenOclusionInteraccion = 0.3f;
+
+    readonly RaycastHit[] impactosInteraccion = new RaycastHit[64];
+
     [Header("Referencias")]
     public Transform cabeza;
     public Animator brazos;
@@ -57,6 +66,12 @@ public class JugadorControl : MonoBehaviour
     public AudioClip pasosMadera, pasosGrava, pasosEscalera;
     [Range(0f, 1f)] public float volumenPasos = 0.5f;
 
+    [Header("Puzzle 1 y transicion")]
+    public AudioClip sonidoRuedaCandado;
+    public AudioClip sonidoDesbloqueoCandado;
+    public AudioClip sonidoPuertaAbriendo;
+    public AudioClip sonidoPuertaCerrando;
+
     [Header("Interaccion")]
     public float alcance = 2.6f;
     public UnityEvent alAgarrar;
@@ -67,6 +82,7 @@ public class JugadorControl : MonoBehaviour
     /// <summary>1 = descansado, 0 = sin aliento</summary>
     public float Resistencia { get; private set; } = 1f;
     public bool SinAliento { get; private set; }
+    public bool InterfazModal => interfazModal;
 
     CharacterController cc;
     bool barraActiva;
@@ -75,6 +91,7 @@ public class JugadorControl : MonoBehaviour
     Vector3 cabezaBase;
     Vector3 velXZ;
     bool cursorLibre;
+    bool interfazModal;
     float[] intensidadesEmision;
     Color[] coloresEmision;
     float intensidadLuz;
@@ -85,6 +102,8 @@ public class JugadorControl : MonoBehaviour
     static readonly int idEmision = Shader.PropertyToID("_EmissionColor");
     MaterialPropertyBlock bloque;
     AudioClip pasosActual;
+    IInteractuable interactuableMirado;
+    GUIStyle estiloPrompt;
 
     void Awake()
     {
@@ -109,6 +128,13 @@ public class JugadorControl : MonoBehaviour
         Nivel = oceano != null ? oceano.position.y : -0.3f;
         BloquearCursor(true);
         AplicarLinterna();
+        PuertasFaro.ConfigurarPuertas();
+        BitacoraInteractuable.ConfigurarEnEscena();
+        PuzzleCandadoCombinacion.ConfigurarEnEscena(
+            sonidoRuedaCandado,
+            sonidoDesbloqueoCandado,
+            sonidoPuertaAbriendo,
+            sonidoPuertaCerrando);
     }
 
     void BloquearCursor(bool si)
@@ -118,9 +144,27 @@ public class JugadorControl : MonoBehaviour
         Cursor.visible = !si;
     }
 
+    /// <summary>Verdadero durante un plano de camara (CamaraCinematica): el jugador no se mueve ni mira, pero la gravedad sigue</summary>
+    [System.NonSerialized] public bool controlBloqueado;
+
     void Update()
     {
         var kb = Keyboard.current; var rat = Mouse.current; var pad = Gamepad.current;
+        if (controlBloqueado)
+        {
+            velXZ = Vector3.zero; velHoriz = 0f;
+            if (fuentePasos != null && fuentePasos.isPlaying) fuentePasos.Pause();
+            if (cc.enabled) { if (cc.isGrounded && velY < 0f) velY = -2f; velY += gravedad * Time.deltaTime; cc.Move(Vector3.up * velY * Time.deltaTime); }
+            return;
+        }
+        if (interfazModal)
+        {
+            if ((kb != null && (kb.eKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
+                || (pad != null && pad.buttonEast.wasPressedThisFrame))
+                CerrarInterfazModal();
+            return;
+        }
+
         if (kb != null && kb.escapeKey.wasPressedThisFrame) BloquearCursor(cursorLibre);          // alterna
         if (cursorLibre && rat != null && rat.leftButton.wasPressedThisFrame) BloquearCursor(true);
         float dt = Time.deltaTime;
@@ -200,21 +244,61 @@ public class JugadorControl : MonoBehaviour
         }
         if (brazos != null)
         {
-            float n = Mathf.Clamp01(velHoriz / velCaminar);
             brazos.SetFloat(idVelocidad, velHoriz, 0.1f, dt);
-            float objetivo = Mathf.Lerp(1.0f, 2.2f, velHoriz / velCorrer);
+            float intensidadCarrera = Mathf.InverseLerp(velCaminar, velCorrer, velHoriz);
+            float objetivo = Mathf.Lerp(1.0f, 2.7f, intensidadCarrera);
             velAnim = Mathf.MoveTowards(velAnim, objetivo, 4f * dt);
             brazos.SetFloat(idVelAnim, velAnim);
         }
         ActualizarPasos();
+        interactuableMirado = BuscarInteractuableMirado();
 
         // ---- acciones
         if (kb != null && !cursorLibre)
         {
-            if (kb.fKey.wasPressedThisFrame) { linternaEncendida = !linternaEncendida; AplicarLinterna(); }
+            if (kb.fKey.wasPressedThisFrame) AlternarFarol();
             if (kb.eKey.wasPressedThisFrame) Agarrar();
         }
         if (pad != null && pad.buttonWest.wasPressedThisFrame) Agarrar();
+    }
+
+    public void MostrarInterfazModal()
+    {
+        interfazModal = true;
+        velXZ = Vector3.zero;
+        Velocidad = Vector3.zero;
+        if (fuentePasos != null && fuentePasos.isPlaying) fuentePasos.Pause();
+        BloquearCursor(false);
+    }
+
+    public void CerrarInterfazModal()
+    {
+        interfazModal = false;
+        BloquearCursor(true);
+    }
+
+    public void Teletransportar(Vector3 destino, Vector3 direccionMirada)
+    {
+        cc.enabled = false;
+        transform.position = destino;
+
+        Vector3 horizontal = Vector3.ProjectOnPlane(direccionMirada, Vector3.up);
+        if (horizontal.sqrMagnitude > 0.001f)
+        {
+            yaw = Quaternion.LookRotation(horizontal, Vector3.up).eulerAngles.y;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+        pitch = 0f;
+        if (cabeza != null) cabeza.localRotation = Quaternion.identity;
+
+        cc.enabled = true;
+        velXZ = Vector3.zero;
+        velY = -2f;
+        Velocidad = Vector3.zero;
+        Corriendo = false;
+        velHoriz = 0f;
+        ultimoSeguro = transform.position;
+        segundosSeguro = 0f;
     }
 
     /// <summary>hay suelo bajo el destino y no esta demasiado hundido bajo el mar</summary>
@@ -229,12 +313,73 @@ public class JugadorControl : MonoBehaviour
     {
         if (brazos != null) brazos.SetTrigger(idAgarrar);
         alAgarrar?.Invoke();
+        var obj = BuscarInteractuableMirado();
+        if (obj != null) obj.Interactuar(this);
+    }
+
+    public IInteractuable BuscarInteractuableMirado()
+    {
+        var directo = BuscarInteractuableRayo();
+        return directo != null ? directo : BuscarInteractuableEsfera();
+    }
+
+    /// <summary>Respaldo con un rayo grueso: objetos finos o pequenos (libro, hojas) se detectan aunque la mirilla no caiga justo encima.</summary>
+    IInteractuable BuscarInteractuableEsfera()
+    {
         var cam = cabeza != null ? cabeza : transform;
-        if (Physics.Raycast(cam.position, cam.forward, out var h, alcance, ~0, QueryTriggerInteraction.Collide))
+        var hits = Physics.SphereCastAll(cam.position, 0.16f, cam.forward, alcance, ~0, QueryTriggerInteraction.Collide);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        IInteractuable mejor = null; float dMejor = float.MaxValue, dSolido = float.MaxValue;
+        foreach (var h in hits)
         {
-            var obj = h.collider.GetComponentInParent<IInteractuable>();
-            if (obj != null) obj.Interactuar(this);
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            var inter = h.collider.GetComponentInParent<IInteractuable>();
+            if (inter != null) { if (h.distance < dMejor) { dMejor = h.distance; mejor = inter; } }
+            else if (!h.collider.isTrigger && h.distance < dSolido) dSolido = h.distance;
         }
+        // lo solido solo tapa si esta claramente por delante (la mesa bajo el libro no lo tapa)
+        if (mejor != null && dSolido > dMejor - 0.4f) return mejor;
+        return null;
+    }
+
+    IInteractuable BuscarInteractuableRayo()
+    {
+        var cam = cabeza != null ? cabeza : transform;
+        int cantidad = Physics.RaycastNonAlloc(cam.position, cam.forward, impactosInteraccion, alcance, ~0, QueryTriggerInteraction.Collide);
+        RaycastHit[] impactos = impactosInteraccion;
+        if (cantidad == impactos.Length)
+        {
+            impactos = Physics.RaycastAll(cam.position, cam.forward, alcance, ~0, QueryTriggerInteraction.Collide);
+            cantidad = impactos.Length;
+        }
+        if (cantidad == 0) return null;
+
+        int indiceBloqueo = 0;
+        for (int i = 1; i < cantidad; i++)
+            if (impactos[i].distance < impactos[indiceBloqueo].distance)
+                indiceBloqueo = i;
+
+        IInteractuable primero = impactos[indiceBloqueo].collider.GetComponentInParent<IInteractuable>();
+        if (primero != null) return primero;
+
+        int indiceObjetivo = -1;
+        for (int i = 0; i < cantidad; i++)
+        {
+            if (impactos[i].collider.GetComponentInParent<IInteractuable>() == null) continue;
+            if (indiceObjetivo < 0 || impactos[i].distance < impactos[indiceObjetivo].distance)
+                indiceObjetivo = i;
+        }
+
+        if (indiceObjetivo < 0) return null;
+        RaycastHit bloqueo = impactos[indiceBloqueo];
+        RaycastHit objetivo = impactos[indiceObjetivo];
+        if (objetivo.distance - bloqueo.distance > MargenOclusionInteraccion) return null;
+
+        Bounds zonaObjetivo = objetivo.collider.bounds;
+        zonaObjetivo.Expand(0.1f);
+        if (!zonaObjetivo.Contains(bloqueo.point)) return null;
+
+        return objetivo.collider.GetComponentInParent<IInteractuable>();
     }
 
     /// <summary>0 = manos libres con la linterna, 1 = sostiene un objeto en vertical, 2 = en horizontal (animaciones Hold_RightH_*)</summary>
@@ -252,6 +397,16 @@ public class JugadorControl : MonoBehaviour
         brillo = Mathf.Clamp01(k);
         AplicarEmision();
     }
+
+    /// <summary>F: con LinternaDinamica la camara se acerca al farol y la llama se sube o se baja; sin ella cambia al instante</summary>
+    void AlternarFarol()
+    {
+        var anim = GetComponent<LinternaDinamica>();
+        if (anim != null && anim.PuedeAnimar) anim.Alternar();
+        else FijarFarol(!linternaEncendida);
+    }
+
+    public void FijarFarol(bool encendido) { linternaEncendida = encendido; AplicarLinterna(); }
 
     void AplicarLinterna()
     {
@@ -294,6 +449,35 @@ public class JugadorControl : MonoBehaviour
 
     void OnGUI()
     {
+        if (interfazModal) return;
+
+        if (interactuableMirado != null && !cursorLibre)
+        {
+            if (estiloPrompt == null)
+            {
+                estiloPrompt = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = Mathf.Clamp(Screen.height / 50, 16, 24),
+                    wordWrap = false,
+                    clipping = TextClipping.Overflow,
+                    fontStyle = FontStyle.Bold
+                };
+                estiloPrompt.normal.textColor = Color.white;
+            }
+
+            string texto = interactuableMirado is IInteractuableConTexto conTexto
+                ? conTexto.TextoInteraccion
+                : "Pulsa E para interactuar";
+            var rect = new Rect(Screen.width * 0.5f - 300f, Screen.height * 0.5f + 28f, 600f, 40f);
+            var colorAnterior = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.9f);
+            GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), texto, estiloPrompt);
+            GUI.color = new Color(0.88f, 0.86f, 0.8f, 1f);
+            GUI.Label(rect, texto, estiloPrompt);
+            GUI.color = colorAnterior;
+        }
+
         if (!mostrarBarra || barraAlfa <= 0.01f) return;
         float w = Mathf.Min(320f, Screen.width * 0.3f), h = 8f;
         var r = new Rect((Screen.width - w) / 2f, Screen.height - 70f, w, h);

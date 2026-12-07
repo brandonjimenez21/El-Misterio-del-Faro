@@ -1,15 +1,14 @@
 # Exporta los brazos del protagonista de Alejandro (blender/protagonist.blend) a Unity: Assets/Models/Faro/Personajes/Protagonista.fbx
-# El .blend trae brazos con esqueleto (IK en antebrazos, copias de rotacion en dedos) y 5 acciones utiles, pero SIN textura (apuntaba a un
-# archivo externo) y SIN linterna (la mano derecha esta cerrada alrededor de un asa invisible). Aqui:
+# El .blend trae brazos con esqueleto (IK en antebrazos, copias de rotacion en dedos), un material con textura de imagen y 5 acciones utiles,
+# pero SIN linterna (la mano izquierda esta cerrada alrededor de un asa invisible). Aqui:
 #   1. aplica el desplazamiento de la malla (protag_arms) a sus vertices, para que quede igual al de la armadura
-#   2. separa la malla en dos materiales segun los pesos: manga (tela encerada oscura) y mano (piel palida)
-#   3. construye una linterna de aceite en la mano derecha, colgando del asa que ya sujetan los dedos, atada al hueso Wrist.R
+#   2. conserva el material y la textura originales de la malla
+#   3. construye una linterna de aceite en la mano izquierda, colgando del asa que ya sujetan los dedos, atada al hueso Wrist.L
 #   4. limpia acciones (se van las de 1 fotograma) y NLA, y exporta todas las acciones con la pose final (IK/constraints horneados)
 # Ejes del modelo: adelante = -Y, arriba = +Z, el origen esta a la altura del pecho (hombros en z=0.52, manos en 0.2-0.5).
 # NO guarda el .blend.   Uso: blender -b blender/protagonist.blend --python blender/scripts/exportar_protagonista.py
 import bpy, bmesh, math, os
 from math import radians
-import numpy as np
 from mathutils import Matrix, Vector
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -20,7 +19,7 @@ malla = bpy.data.objects["protag_arms"]
 escena = bpy.context.scene
 
 # ------------------------------------------------------------------ 1. malla con su desplazamiento aplicado
-mw = malla.matrix_world.copy()
+mw = arm.matrix_world.inverted_safe() @ malla.matrix_world.copy()
 malla.parent = None
 malla.data.transform(mw)
 malla.matrix_world = Matrix.Identity(4)
@@ -43,24 +42,9 @@ def mat(nombre, color, rugosidad, metal=0.0, emision=None, fuerza=0.0):
     return m
 
 
-# ------------------------------------------------------------------ 2. materiales por pesos: mano (muneca y dedos) / manga
-PIEL = ("Wrist", "Middle", "Ring", "Index", "Thumb", "Pinky")
-grupos_piel = {g.index for g in malla.vertex_groups if g.name.startswith(PIEL)}
-malla.data.materials.clear()
-malla.data.materials.append(mat("B_Prota_Manga", (0.075, 0.085, 0.090), 0.55))     # tela encerada gris azulada, casi negra
-malla.data.materials.append(mat("B_Prota_Piel", (0.62, 0.50, 0.44), 0.6))          # piel palida y fria
-peso_piel = np.zeros(len(malla.data.vertices))
-peso_tot = np.zeros(len(malla.data.vertices))
-for i, v in enumerate(malla.data.vertices):
-    for g in v.groups:
-        peso_tot[i] += g.weight
-        if g.group in grupos_piel:
-            peso_piel[i] += g.weight
-en_piel = peso_piel > 0.5 * np.maximum(peso_tot, 1e-6)
-for p in malla.data.polygons:
-    mano_pos = abs(sum(malla.data.vertices[v].co.x for v in p.vertices) / len(p.vertices)) > 0.345    # mas alla de la muneca (reposo en T)
-    p.material_index = 1 if mano_pos else 0                      # corte recto en la muneca: por pesos salia dentado
-print("PROTA caras de piel:", sum(1 for p in malla.data.polygons if p.material_index == 1), "de", len(malla.data.polygons), flush=True)
+# ------------------------------------------------------------------ 2. conservar el material de imagen y sus coordenadas UV
+if not any(malla.data.materials):
+    raise RuntimeError("protag_arms no tiene materiales asignados; no se puede exportar su textura.")
 
 # ------------------------------------------------------------------ 2b. mangas largas
 # Las mangas de Alejandro acaban en el hombro con un remate plano (modelo pensado para verse desde atras). En primera persona se veria ese
@@ -103,111 +87,14 @@ bm.to_mesh(malla.data)
 bm.free()
 malla.data.update()
 
-# ------------------------------------------------------------------ 2c. brazo derecho hacia delante
-# Poses de primera persona. Los brazos de Alejandro estan pensados para verse desde atras: el izquierdo adelantado a la altura del pecho
-# (visto desde dentro parece un sonambulo) y el derecho colgando recto. Se recolocan las manos (el IK recoloca codos y antebrazos),
-# conservando el giro y el balanceo originales de la mano izquierda en Reposo y Marcha:
-#   izquierda: bajada y algo pegada al cuerpo (brazo relajado)
-#   derecha:   REFLEJO de la izquierda ya bajada (antebrazo hacia delante, mano en el mismo giro: palma abajo, dedos hacia delante), un poco
-#              mas alta; con los dedos cerrados queda un puno sobre una barra transversal (X): el asa de la linterna.
-def canales(act):
-    return [f for l in act.layers for st in l.strips for cb in st.channelbags for f in cb.fcurves]
-
-
-F = Matrix.Diagonal((-1.0, 1.0, 1.0, 1.0))
-BAJA_IZQ = Vector((0.04, 0.20, -0.04))        # base de la mano derecha (reflejo de la izquierda original + esto): x izq +, y atras +, z arriba +
-SUBE_DER = Vector((0.0, 0.0, 0.07))
-# Mano izquierda: cuelga relajada junto al muslo (no adelantada). Objetivo absoluto + el balanceo original de la toma; el codo (polo del IK)
-# queda atras, hacia fuera y abajo, como en un brazo que cuelga con el codo algo flexionado.
-CAIDA_HOMBRO_IZQ = 70.0     # grados (signo: prueba en la salida 'Forearm.L')
-MANO_IZQ_REPOSO = Vector((0.22, 0.04, -0.06))
-CODO_IZQ_REPOSO = Vector((0.27, 0.12, 0.18))
-for nombre in ("Holding_Lantern_Idle", "Holding_Lantern_Walking"):
-    act = bpy.data.actions[nombre]
-    arm.animation_data.action = act
-    frames = sorted({int(round(k.co[0])) for f in canales(act) if f.data_path == 'pose.bones["Control.Hand.L"].location' for k in f.keyframe_points})
-    original = {}
-    for fr in frames:
-        escena.frame_set(fr)
-        bpy.context.view_layer.update()
-        original[fr] = {h: arm.pose.bones[h].matrix.copy() for h in ("Control.Hand.L", "Control.Elbow.L")}
-    f0 = frames[0]
-    for fr in frames:
-        escena.frame_set(fr)
-        # brazo izquierdo: el hombro se gira hacia abajo para que el codo cuelgue junto al cuerpo (el IK solo mueve el antebrazo)
-        brazo = arm.pose.bones["Arm.L"]
-        brazo.rotation_mode = 'QUATERNION'
-        brazo.rotation_quaternion = (1, 0, 0, 0)
-        bpy.context.view_layer.update()
-        c = brazo.head.copy()
-        base_m = brazo.matrix.copy()
-        d = arm.pose.bones["Forearm.L"].head - c
-        d.z = 0.0
-        eje_g = Vector((0, 0, 1)).cross(d.normalized())               # perpendicular al brazo, horizontal: girar alrededor baja/sube el codo
-        mejor = None
-        for sg in (1, -1):
-            g = Matrix.Translation(c) @ Matrix.Rotation(sg * radians(CAIDA_HOMBRO_IZQ), 4, eje_g) @ Matrix.Translation(-c)
-            z_codo = (g @ arm.pose.bones["Forearm.L"].head).z
-            if mejor is None or z_codo < mejor[0]:
-                mejor = (z_codo, g)
-        brazo.matrix = mejor[1] @ base_m
-        bpy.context.view_layer.update()
-        brazo.keyframe_insert("rotation_quaternion", frame=fr)
-        for izq, der in (("Control.Hand.L", "Control.Hand.R"), ("Control.Elbow.L", "Control.Elbow.R")):
-            orig = original[fr][izq]
-            es_mano = izq.startswith("Control.Hand")
-            # derecha: reflejo de la izquierda original (ya probado)
-            mi = orig.copy()
-            mi.translation = mi.translation + (BAJA_IZQ if es_mano else Vector((0, 0, -0.04)))
-            md = F @ mi @ F
-            if es_mano:
-                md.translation = md.translation + SUBE_DER
-            # izquierda: pose colgante propia
-            ml = orig.copy()
-            base = MANO_IZQ_REPOSO if es_mano else CODO_IZQ_REPOSO
-            ml.translation = base + (orig.translation - original[f0][izq].translation)
-            for pb, m in ((arm.pose.bones[izq], ml), (arm.pose.bones[der], md)):
-                pb.matrix = m
-                bpy.context.view_layer.update()
-                pb.keyframe_insert("location", frame=fr)
-                pb.keyframe_insert("rotation_quaternion", frame=fr)
-    print("PROTA manos recolocadas en", nombre, "fotogramas", frames, flush=True)
-# Puno derecho: los dedos derechos de Alejandro van casi en reposo (abiertos) porque su agarre depende de la mano original. Se calcula la pose
-# de los dedos izquierdos con la curvatura al maximo (los huesos izquierdos obedecen a Control.Fingers.L) y se copia al lado derecho
-# (rig simetrico: el mismo giro local cierra la mano contraria).
-CURVA_PUNO = 0.92
-PUNO_DERECHO = False        # desactivado a peticion del usuario: se prefiere la mano derecha original (dedos de Alejandro)
-PREF = ("Index", "Middle", "Ring", "Pinky", "Thumb")
-dedos = [] if not PUNO_DERECHO else [b.name for b in arm.pose.bones if b.name.endswith(".L") and b.name.startswith(PREF) and b.name[:-2] + ".R" in arm.pose.bones]
-arm.animation_data.action = None
-ctl = arm.pose.bones["Control.Fingers.L"]
-ctl.location = (0.0, 0.0, CURVA_PUNO)
-bpy.context.view_layer.update()
-base_puno = {}
-for n in dedos:
-    pb = arm.pose.bones[n]
-    rel = pb.bone.matrix_local if pb.parent is None else pb.parent.bone.matrix_local.inverted() @ pb.bone.matrix_local
-    pose_rel = pb.matrix if pb.parent is None else pb.parent.matrix.inverted() @ pb.matrix
-    base_puno[n[:-2] + ".R"] = (rel.inverted() @ pose_rel).to_quaternion()
-for nombre in ("Holding_Lantern_Idle", "Holding_Lantern_Walking"):
-    act = bpy.data.actions[nombre]
-    arm.animation_data.action = act
-    frames = sorted({int(round(k.co[0])) for f in canales(act) if f.data_path == 'pose.bones["Control.Hand.L"].location' for k in f.keyframe_points})
-    for fr in frames:
-        escena.frame_set(fr)
-        for n, q in base_puno.items():
-            pb = arm.pose.bones[n]
-            pb.rotation_mode = 'QUATERNION'
-            pb.rotation_quaternion = q
-            pb.keyframe_insert("rotation_quaternion", frame=fr)
-print("PROTA puno derecho: huesos", len(base_puno), flush=True)
+# Conservar las poses originales de las acciones: la mano izquierda ya sujeta la linterna.
 arm.animation_data.action = bpy.data.actions["Holding_Lantern_Idle"]
 escena.frame_set(0)
 bpy.context.view_layer.update()
 for n in ("Forearm.L", "Wrist.L", "Forearm.R", "Wrist.R"):
     print("PROTA", n, tuple(round(c, 3) for c in (arm.matrix_world @ arm.pose.bones[n].head)), flush=True)
 
-# ------------------------------------------------------------------ 3. linterna de aceite en la mano derecha
+# ------------------------------------------------------------------ 3. linterna de aceite en la mano izquierda
 acc = bpy.data.actions["Holding_Lantern_Idle"]
 if arm.animation_data is None:
     arm.animation_data_create()
@@ -215,7 +102,7 @@ arm.animation_data.action = acc
 escena.frame_set(0)
 bpy.context.view_layer.update()
 # el asa (barra horizontal en X) pasa por dentro de los dedos curvados: punto medio de las falanges 03 de indice a menique
-pts = [arm.pose.bones[n].head for n in ("Index.03.R", "Middle.03.R", "Ring.03.R", "Pinky.03.R")]
+pts = [arm.pose.bones[n].head for n in ("Index.03.L", "Middle.03.L", "Ring.03.L", "Pinky.03.L")]
 agarre = sum(pts, Vector()) / len(pts)
 agarre.z += 0.012
 print("PROTA agarre de la linterna", tuple(round(c, 3) for c in agarre), flush=True)
@@ -275,10 +162,10 @@ for p in lm.polygons:
     p.use_smooth = True
 lin = bpy.data.objects.new("Linterna_Mano", lm)
 escena.collection.objects.link(lin)
-# atar al hueso de la muneca derecha manteniendo la posicion del agarre en la pose de reposo de la animacion
+# atar al hueso de la muneca izquierda manteniendo la posicion del agarre en la pose de reposo de la animacion
 lin.parent = arm
 lin.parent_type = 'BONE'
-lin.parent_bone = "Wrist.R"
+lin.parent_bone = "Wrist.L"
 lin.matrix_parent_inverse = Matrix.Identity(4)
 lin.matrix_basis = Matrix.Identity(4)
 bpy.context.view_layer.update()
@@ -298,10 +185,9 @@ for a in bpy.data.actions:
 for t in list(arm.animation_data.nla_tracks):
     arm.animation_data.nla_tracks.remove(t)
 arm.animation_data.action = bpy.data.actions["Holding_Lantern_Idle"]
-# La mano izquierda de Alejandro esta cerrada en pinza (Control.Fingers.L z = 0.735 en todas las tomas): esa pose es para cuando el jugador
-# interactue con un objeto. En reposo y al andar se deja relajada (curvatura 0.28 de 1); la pinza queda solo en Grab_Object.
+# La mano izquierda sujeta la linterna en reposo y marcha: se conserva su pose original. Se relaja al sostener objetos con la derecha.
 MANO_IZQ_RELAJADA = 0.5
-for nombre in ("Holding_Lantern_Idle", "Holding_Lantern_Walking", "Hold_RightH_VerticalO_Balance", "Hold_RightH_HorizontalO_Balance"):
+for nombre in ("Hold_RightH_VerticalO_Balance", "Hold_RightH_HorizontalO_Balance"):
     act = bpy.data.actions[nombre]
     for fc in [f for l in act.layers for st in l.strips for cb in st.channelbags for f in cb.fcurves]:
         if fc.data_path == 'pose.bones["Control.Fingers.L"].location' and fc.array_index == 2:
@@ -319,7 +205,7 @@ bpy.context.view_layer.objects.active = arm
 bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, "Protagonista.fbx"), use_selection=True, global_scale=1.0,
                          apply_scale_options='FBX_SCALE_ALL', bake_anim=True, bake_anim_use_all_actions=True,
                          bake_anim_use_nla_strips=False, bake_anim_simplify_factor=0.0, add_leaf_bones=False,
-                         object_types={'ARMATURE', 'MESH'}, path_mode='STRIP', use_tspace=True,
+                         object_types={'ARMATURE', 'MESH'}, path_mode='COPY', embed_textures=True, use_tspace=True,
                          colors_type='NONE', use_armature_deform_only=True, bake_space_transform=False)
 print("EXPORTADO Protagonista", flush=True)
 
