@@ -4,12 +4,13 @@ using UnityEngine;
 /// <summary>
 /// Pensamientos de George al acercarse a los lugares con historia (el barco de piedras, las runas, los restos del naufragio...).
 /// Cada lugar habla UNA vez, con una o dos frases, y entre un lugar y otro pasa un tiempo para no saturar. Se crea solo.
+/// Si el jugador se va antes de poder leerlas, se retiran y el lugar vuelve a hablar cuando regrese.
 /// </summary>
 public class LugaresHistoria : MonoBehaviour
 {
     class Lugar
     {
-        public string objeto; public float radio; public string[] frases; public bool dicho; public Transform t;
+        public string objeto; public float radio; public string[] frases; public bool dicho; public Transform t; public Vector3 centro;
         public Lugar(string o, float r, params string[] f) { objeto = o; radio = r; frases = f; }
     }
 
@@ -51,6 +52,7 @@ public class LugaresHistoria : MonoBehaviour
         {
             var go = GameObject.Find(l.objeto);
             l.t = go != null ? go.transform : null;
+            if (l.t != null) l.centro = Centro(l.t);
         }
         proximo = Time.time + 20f;                       // el principio de la partida ya tiene sus propios mensajes
     }
@@ -73,12 +75,22 @@ public class LugaresHistoria : MonoBehaviour
         foreach (var l in lugares)
         {
             if (l.dicho || l.t == null) continue;
-            Vector3 c = Centro(l.t); c.y = p.y;
-            float d = Vector3.Distance(p, c);
+            float d = Distancia(l);
             if (d < l.radio && d < dMejor) { dMejor = d; mejor = l; }
         }
         if (mejor == null) return;
         mejor.dicho = true; ultimoDicho = Time.time;
-        for (int i = 0; i < mejor.frases.Length; i++) PensamientosGeorge.Mensaje(mejor.frases[i], 0.6f + i * 5.5f);
+        var lugar = mejor;
+        for (int i = 0; i < lugar.frases.Length; i++)
+            PensamientosGeorge.Mensaje(lugar.frases[i], 0.6f + i * 5.5f,
+                () => Distancia(lugar) < lugar.radio * 1.4f + 2f,
+                () => { lugar.dicho = false; ultimoDicho = -999f; });
+    }
+
+    float Distancia(Lugar l)
+    {
+        Vector3 p = jugador.transform.position;
+        Vector3 c = l.centro; c.y = p.y;
+        return Vector3.Distance(p, c);
     }
 }

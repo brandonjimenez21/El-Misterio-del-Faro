@@ -19,6 +19,9 @@ public class LecturaInteractuable : MonoBehaviour, IInteractuable, IInteractuabl
 
     public string TextoInteraccion => textoInteraccion;
 
+    /// <summary>Se lanza al cerrar una hoja que se estaba leyendo.</summary>
+    public static event System.Action<LecturaInteractuable, JugadorControl> AlCerrar;
+
     void Awake()
     {
         if (GetComponent<Collider>() != null) return;
@@ -34,7 +37,11 @@ public class LecturaInteractuable : MonoBehaviour, IInteractuable, IInteractuabl
 
     void Update()
     {
-        if (abierta && jugador != null && !jugador.InterfazModal) { abierta = false; jugador = null; }
+        if (!abierta || jugador == null || jugador.InterfazModal) return;
+        var quien = jugador;
+        abierta = false;
+        jugador = null;
+        AlCerrar?.Invoke(this, quien);
     }
 
     /// <summary>Cambia la hoja (en 3D y en la lectura) por la version "al reves" de la fase 2.</summary>

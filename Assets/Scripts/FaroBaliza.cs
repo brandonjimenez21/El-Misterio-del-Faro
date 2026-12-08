@@ -88,7 +88,7 @@ public class FaroBaliza : MonoBehaviour
         {
             case Estado.Apagado: if (!buscando) objetivoBrillo = 0f; break;
             case Estado.Fantasma:
-                if (!buscando && Time.time >= proxFantasma) StartCoroutine(Fantasma());
+                if (!buscando && Time.time >= proxFantasma && !EnLaLinterna()) StartCoroutine(Fantasma());
                 if (!buscando) objetivoBrillo = 0f;
                 break;
             case Estado.Encendido:
@@ -97,7 +97,7 @@ public class FaroBaliza : MonoBehaviour
                     objetivoBrillo = 1f;
                     angulo += velocidadGiro * Time.deltaTime;
                     pivote.rotation = Quaternion.Euler(0f, angulo, 0f);
-                    if (Time.time >= proxBusqueda) StartCoroutine(Busqueda());
+                    if (Time.time >= proxBusqueda && !EnLaLinterna()) StartCoroutine(Busqueda());
                 }
                 break;
         }
@@ -105,6 +105,9 @@ public class FaroBaliza : MonoBehaviour
         brillo = Mathf.MoveTowards(brillo, objetivoBrillo, Time.deltaTime * (objetivoBrillo > brillo ? 6f : 4f));
         AplicarBrillo(brillo);
     }
+
+    /// <summary>el jugador esta arriba, junto a la lampara: el haz no le apunta (le deslumbraria desde dentro)</summary>
+    bool EnLaLinterna() => objetivo != null && (objetivo.position - pivote.position).sqrMagnitude < 100f;
 
     float AnguloHacia(Transform t)
     {
