@@ -11,7 +11,10 @@ public sealed class PuertaInteractuable : MonoBehaviour, IInteractuable, IIntera
     bool abierta;
     Coroutine animacion;
 
-    public string TextoInteraccion => abierta ? "Pulsa E para cerrar" : "Pulsa E para abrir";
+    /// <summary>segundos que tarda en abrirse o cerrarse (una hoja pesada, mas)</summary>
+    public float duracion = DuracionAnimacion;
+
+    public string TextoInteraccion => uso != null && mensajeBloqueo == null ? textoUso : abierta ? "Pulsa E para cerrar" : "Pulsa E para abrir";
     public bool EstaAnimando => animacion != null;
 
     public void Configurar(Vector3 eje, Renderer[] piezas)
@@ -41,9 +44,24 @@ public sealed class PuertaInteractuable : MonoBehaviour, IInteractuable, IIntera
         colision.size = Vector3.Max(limites.size, Vector3.one * 0.05f);
     }
 
+    string mensajeBloqueo;
+
+    /// <summary>mientras este bloqueada, intentar abrirla solo hace que George lo comente</summary>
+    public void Bloquear(string mensaje) { mensajeBloqueo = mensaje; }
+    public void Desbloquear() { mensajeBloqueo = null; }
+    public bool Bloqueada => mensajeBloqueo != null;
+
+    string textoUso;
+    System.Action<JugadorControl> uso;
+
+    /// <summary>cuando no esta bloqueada, E hace esta accion en lugar de abrir la hoja (la trampilla: subir)</summary>
+    public void UsarEnLugarDeAbrir(string texto, System.Action<JugadorControl> accion) { textoUso = texto; uso = accion; }
+
     public void Interactuar(JugadorControl jugador)
     {
         if (animacion != null) return;
+        if (mensajeBloqueo != null) { PensamientosGeorge.Mensaje(mensajeBloqueo, 0.1f); return; }
+        if (uso != null) { uso(jugador); return; }
         if (abierta) Cerrar();
         else Abrir();
     }
@@ -72,10 +90,10 @@ public sealed class PuertaInteractuable : MonoBehaviour, IInteractuable, IIntera
             : rotacionCerrada;
         float transcurrido = 0f;
 
-        while (transcurrido < DuracionAnimacion)
+        while (transcurrido < duracion)
         {
             transcurrido += Time.deltaTime;
-            float progreso = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(transcurrido / DuracionAnimacion));
+            float progreso = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(transcurrido / duracion));
             transform.rotation = Quaternion.Slerp(inicio, destino, progreso);
             yield return null;
         }

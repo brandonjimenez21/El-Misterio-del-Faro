@@ -179,7 +179,7 @@ public static class ImportarJugador
         Poner(T("Escenario_Muelle"), null);
         Poner(T("Faro_Cabana"), null);
         Poner(T("Puzle2_IslaAlterada"), null);
-        Poner(T("Puzle1_Muelle"), m => m.name == "Mesa_Navegacion" || m.name == "Reloj_de_Luna");      // mesa de la bitacora (fuera del faro) y reloj de luna
+        Poner(T("Puzle1_Muelle"), m => m.name == "Mesa_Navegacion" || m.name == "Reloj_de_Luna" || m.name == "Estela_Mareas");   // mesa de la bitacora, reloj de luna y la estela
         Poner(T("Puzle3_InteriorFaro"), m => m.name == "Caldera_Cuerpo" || m.name == "Mesa_Trabajo");   // maquina y mesa de las cerillas
         Poner(T("Caminos_Ocultos"), null);
         Poner(T("Atrezzo_Exterior"), m => m.bounds.size.magnitude > 0.8f);
@@ -383,9 +383,9 @@ public static class ImportarJugador
         jadeo.playOnAwake = false; jadeo.spatialBlend = 0f;
         jc.fuenteJadeo = jadeo;
         jc.sonidoJadeo = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/SFX/635222__nithaelizabethjohn__breath03.wav");
-        jc.pasosMadera = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/SFX/406750__kretopi__steponwood-014.wav");
+        jc.pasosMadera = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/SFX/406750_pasos_madera_bucle.wav");
         jc.pasosGrava = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/SFX/164865__sunboy__gravel-steps.wav");
-        jc.pasosEscalera = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/SFX/153164__argos22__stairs_steps.wav");
+        jc.pasosEscalera = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/SFX/406750_pasos_madera_bucle.wav");   // las escaleras son de madera
         var oc = GameObject.Find("Oceano"); if (oc != null) jc.oceano = oc.transform;
         UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(j.scene);
     }

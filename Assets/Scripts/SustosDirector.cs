@@ -17,9 +17,9 @@ public class SustosDirector : MonoBehaviour
     public static SustosDirector Instancia { get; private set; }
 
     [Header("Ritmo (segundos entre sucesos)")]
-    public Vector2 primerSusto = new Vector2(100f, 160f);
-    public Vector2 intervaloInicio = new Vector2(150f, 230f);
-    public Vector2 intervaloFinal = new Vector2(60f, 110f);
+    public Vector2 primerSusto = new Vector2(45f, 70f);
+    public Vector2 intervaloInicio = new Vector2(70f, 100f);
+    public Vector2 intervaloFinal = new Vector2(40f, 65f);
 
     JugadorControl control;
     Transform jug;
@@ -65,7 +65,7 @@ public class SustosDirector : MonoBehaviour
         if (jug == null || Time.time < proximo || !Libre) return;
         proximo = Time.time + Intervalo() * (PensamientosGeorge.NieblaEnCurso ? 2.5f : 1f);
         var opciones = new List<System.Action>();
-        if (figura != null) { opciones.Add(() => StartCoroutine(FiguraDeReojo(22f, 40f))); opciones.Add(() => StartCoroutine(FiguraDeReojo(22f, 40f))); }
+        if (figura != null) for (int i = 0; i < 4; i++) opciones.Add(() => StartCoroutine(FiguraDeReojo(22f, 40f)));     // la figura es el suceso mas frecuente
         opciones.Add(() => StartCoroutine(PasosDetras()));
         if (velas.Exists(v => v != null && !apagadas.Contains(v))) opciones.Add(ApagarVela);
         if (luzMesa != null) opciones.Add(() => StartCoroutine(ApagonMesa()));

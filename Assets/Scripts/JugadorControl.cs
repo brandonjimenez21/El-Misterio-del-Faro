@@ -83,6 +83,7 @@ public class JugadorControl : MonoBehaviour
     public float Resistencia { get; private set; } = 1f;
     public bool SinAliento { get; private set; }
     public bool InterfazModal => interfazModal;
+    public bool EnEscena { get; set; }
 
     CharacterController cc;
     bool barraActiva;
@@ -159,6 +160,7 @@ public class JugadorControl : MonoBehaviour
         }
         if (interfazModal)
         {
+            if (EnEscena) return;                 // una escena en curso no se salta con E ni con Esc
             if ((kb != null && (kb.eKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
                 || (pad != null && pad.buttonEast.wasPressedThisFrame))
                 CerrarInterfazModal();
@@ -215,7 +217,9 @@ public class JugadorControl : MonoBehaviour
 
         if (cc.isGrounded && velY < 0f) velY = -2f;
         velY += gravedad * dt;
+        bool pisaba = cc.isGrounded;
         cc.Move(paso + Vector3.up * velY * dt);
+        PegarAlSuelo(pisaba);
 
         // red de seguridad: si por cualquier hueco acaba bajo el mar (o cayendo), vuelve al ultimo sitio seguro en tierra
         if (cc.isGrounded && transform.position.y > Nivel + 0.1f && Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, 1.2f, ~0, QueryTriggerInteraction.Ignore))
@@ -262,6 +266,17 @@ public class JugadorControl : MonoBehaviour
         if (pad != null && pad.buttonWest.wasPressedThisFrame) Agarrar();
     }
 
+    /// <summary>Al bajar escalones o rampas el CharacterController se queda en el aire un instante (los pasos se cortaban y se bajaba a
+    /// saltitos): si estaba pisando y hay suelo justo debajo, lo baja hasta el.</summary>
+    void PegarAlSuelo(bool pisaba)
+    {
+        if (!pisaba || cc.isGrounded || velY > 0f) return;
+        int capas = ~((1 << 2) | (1 << gameObject.layer));
+        if (Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, 0.2f + cc.stepOffset + 0.1f, capas, QueryTriggerInteraction.Ignore)
+            || Physics.SphereCast(transform.position + Vector3.up * (cc.radius + 0.1f), cc.radius * 0.9f, Vector3.down, out _, cc.stepOffset + 0.2f, capas, QueryTriggerInteraction.Ignore))
+            cc.Move(Vector3.down * (cc.stepOffset + 0.05f));
+    }
+
     public void MostrarInterfazModal()
     {
         interfazModal = true;
@@ -275,6 +290,27 @@ public class JugadorControl : MonoBehaviour
     {
         interfazModal = false;
         BloquearCursor(true);
+    }
+
+    /// <summary>gira la mirada una fraccion (0..1) hacia un punto; para las escenas en que el jugador no controla la camara</summary>
+    public void MirarHacia(Vector3 punto, float fraccion)
+    {
+        if (cabeza == null) return;
+        Vector3 d = punto - cabeza.position;
+        float giro = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+        float alto = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+        yaw = Mathf.LerpAngle(yaw, giro, fraccion);
+        pitch = Mathf.Lerp(pitch, Mathf.Clamp(alto, -limiteVertical, limiteVertical), fraccion);
+        transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        cabeza.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+    }
+
+    /// <summary>desplaza al jugador a un sitio sin que lo frenen las colisiones (escenas guiadas)</summary>
+    public void Colocar(Vector3 pies)
+    {
+        cc.enabled = false;
+        transform.position = pies;
+        cc.enabled = true;
     }
 
     public void Teletransportar(Vector3 destino, Vector3 direccionMirada)
@@ -436,7 +472,9 @@ public class JugadorControl : MonoBehaviour
         if (anda && Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out var h, 2f, ~0, QueryTriggerInteraction.Ignore))
         {
             string n = h.collider.name;
-            clip = n.StartsWith("Muelle") || n.Contains("Cubierta") || n.Contains("Embarcadero") || n.Contains("Puente") ? pasosMadera
+            // Faro_Plane es el entarimado de la cabana (el suelo de piedra de la torre es Faro_Plane.001);
+            // Cube.010 es el suelo de la sala de la linterna
+            clip = n == "Faro_Plane" || n == "Cube.010" || n == "Linterna_Descansillo" || n.StartsWith("Muelle") || n.Contains("Cubierta") || n.Contains("Embarcadero") || n.Contains("Puente") ? pasosMadera
                  : n.Contains("Escalera") ? pasosEscalera : pasosGrava;
             if (clip == null) clip = pasosGrava != null ? pasosGrava : pasosMadera;
         }

@@ -305,3 +305,57 @@ for i, l in enumerate(lineas):
     tinta_texto(bit, (120 + random.randint(-4, 4), y0 + i * 92), l, 50, anchor="lm")
 envejecer(bit, 5, (192, 166, 118), rotas=("tr", "bl"), agujeros=3).save(os.path.join(OUT, "Bitacora_Pagina.png"))
 print("OK bitacora")
+
+
+# ------------------------------------------------------------------ NOTA DE VAPOR (Puzle 3)
+vap = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+d = ImageDraw.Draw(vap)
+tinta_texto(vap, (W // 2, 105), "Para despertar la máquina", 74, anchor="mm")
+trazo(d, [(150, 165), (850, 167)], TINTA, 4)
+bloques = [
+    ("1.  LOS ENGRANAJES", ["Sin aceite se traban.", "La lata quedó en el almacén."]),
+    ("2.  EL FUEGO", ["Sin llama no hay vapor.", "Las cerillas, sobre mi mesa."]),
+    ("3.  LA PRESIÓN", ["Tres llaves y una sola aguja.", "Déjala quieta en la franja verde;", "si llega al rojo, la caldera escupe.", "",
+                        "La de arriba es brava: dale una vuelta,", "y se pasará un poco del verde.",
+                        "La de abajo es el desahogo: quita poco.", "A mí me bastaban dos suspiros."]),
+]
+y = 235
+for titulo, lineas in bloques:
+    tinta_texto(vap, (110, y), titulo, 56, ROJO, "lm")
+    y += 68
+    for l in lineas:
+        tinta_texto(vap, (150 + random.randint(-4, 4), y), l, 44, anchor="lm")
+        y += 53 if l else 22
+    y += 36
+trazo(d, [(150, 1200), (850, 1202)], (120, 96, 70, 255), 2)
+tinta_texto(vap, (W // 2, 1265), "Sin vapor, la trampilla de arriba no cede.", 42, (72, 50, 36, 255), "mm")
+envejecer(vap, 31, (190, 164, 116), rotas=("tl", "br"), agujeros=3).save(os.path.join(OUT, "Nota_Vapor.png"))
+print("OK nota de vapor")
+
+
+# ------------------------------------------------------------------ NOTA DE WILLIAM (sala de la linterna, aparece al encender el faro)
+TEXTO_WILLIAM = ["No huí de la culpa ni del mundo.",
+                 "La luz no sirve para guiar a los barcos... sirve para mantener a raya lo que habita en las mareas.",
+                 "Y si el faro se apaga, ellos recuerdan el camino.",
+                 "Lo siento, sobrino; ahora tú sostienes la llama."]
+NW, NH = 1000, 1333
+wil = Image.new("RGBA", (NW, NH), (0, 0, 0, 0))
+d = ImageDraw.Draw(wil)
+fuente = ImageFont.truetype(FUENTE, 56)
+y = 230
+for parrafo in TEXTO_WILLIAM:
+    linea = ""
+    filas = []
+    for pal in parrafo.split():
+        prueba = (linea + " " + pal).strip()
+        if d.textlength(prueba, font=fuente) > 800:
+            filas.append(linea); linea = pal
+        else:
+            linea = prueba
+    filas.append(linea)
+    for f in filas:
+        tinta_texto(wil, (115 + random.randint(-4, 4), y), f, 56, anchor="lm")
+        y += 80
+    y += 52
+envejecer(wil, 47, (192, 166, 118), rotas=("tr", "bl"), agujeros=3).save(os.path.join(OUT, "Nota_William.png"))
+print("OK nota de William")

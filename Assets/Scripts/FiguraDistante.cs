@@ -18,7 +18,7 @@ public class FiguraDistante : MonoBehaviour
 
     [Header("Cuando aparece")]
     public bool activa = true;
-    [Range(0f, 1f), Tooltip("Probabilidad de que un relampago la revele")] public float probabilidad = 0.45f;
+    [Range(0f, 1f), Tooltip("Probabilidad de que un relampago la revele")] public float probabilidad = 0.85f;
     [Tooltip("Distancias a las que puede aparecer (m): se va acercando")] public Vector2 distancia = new Vector2(70f, 22f);
     [Tooltip("Relampagos con aparicion hasta llegar a la distancia minima")] public int pasosHastaCerca = 6;
     public float silencioViento = 7f;
@@ -47,7 +47,7 @@ public class FiguraDistante : MonoBehaviour
 
     void AlRelampago()
     {
-        if (visible) { Ocultar(); return; }                // al siguiente destello ya no esta
+        if (visible) Ocultar();                            // al siguiente destello ya no esta... o esta en otro sitio
         if (!activa || figura == null || puntos == null || puntos.Length == 0) return;
         if (Random.value > probabilidad) return;
         Aparecer();

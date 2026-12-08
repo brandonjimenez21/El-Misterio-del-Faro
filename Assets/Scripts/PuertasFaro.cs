@@ -92,6 +92,13 @@ static class PuertasFaro
 
         Vector3 ejeApertura;
         Vector3 bisagra = ObtenerBisagra(limites, configuracion.trampilla, out ejeApertura);
+        // trampilla: la bisagra va en el canto de la placa que da a la columna (donde estan los herrajes) y se abre hacia arriba
+        if (configuracion.trampilla)
+        {
+            Vector3 centroPlaca = piezas.Find(p => p.name == "Trampilla_Placa").GetComponent<Renderer>().bounds.center;
+            bisagra = centroPlaca - SubidaTrampilla.Fuera * 0.74f;
+            ejeApertura = Vector3.Cross(SubidaTrampilla.Fuera, Vector3.up).normalized;
+        }
         var pivote = new GameObject(configuracion.nombre + "_Pivote");
         SceneManager.MoveGameObjectToScene(pivote, modelo.gameObject.scene);
         Quaternion giro = Quaternion.identity;
@@ -99,12 +106,23 @@ static class PuertasFaro
         // no de la caja alineada con el mundo (que la dejaba fuera del plano de la puerta y se abria mal).
         if (configuracion.nombre == "Puerta_Principal")
             BisagraDeLaHoja(piezas, ref bisagra, ref giro);
+        // la trampilla esta girada: el pivote toma su orientacion para que la caja de colision no sobresalga en las esquinas
+        if (configuracion.trampilla)
+            giro = Quaternion.LookRotation(SubidaTrampilla.Fuera, Vector3.up);
         pivote.transform.SetPositionAndRotation(bisagra, giro);
         foreach (Transform pieza in piezas)
             pieza.SetParent(pivote.transform, true);
 
         PuertaInteractuable puerta = pivote.AddComponent<PuertaInteractuable>();
         puerta.Configurar(ejeApertura, renderers);
+        if (configuracion.trampilla)
+        {
+            // la malla de la placa viene girada dentro de su propia caja: la colision se mide a mano (1,5 x 1,5 m)
+            BoxCollider caja = pivote.GetComponent<BoxCollider>();
+            Vector3 centro = piezas.Find(p => p.name == "Trampilla_Placa").GetComponent<Renderer>().bounds.center;
+            caja.center = pivote.transform.InverseTransformPoint(centro);
+            caja.size = new Vector3(1.5f, 0.07f, 1.5f);
+        }
         Debug.Log($"Puerta interactuable configurada: {configuracion.nombre}.", pivote);
         Physics.SyncTransforms();
     }
